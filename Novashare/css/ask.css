@@ -8,7 +8,7 @@
   min-height: calc(100svh - var(--header-h));
   display: grid;
   place-items: center;
-  padding: calc(var(--header-h) + 144px) clamp(18px, 4vw, 48px) 72px;
+  padding: calc(var(--header-h) + 44px) clamp(18px, 4vw, 48px) 72px;
   overflow: hidden;
 }
 
