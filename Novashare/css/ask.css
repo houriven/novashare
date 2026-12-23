@@ -409,3 +409,7 @@
   .talk-grid { grid-template-columns: 1fr; }
   .ask-result { padding-top: 36px; }
 }
+
+body {
+    padding-bottom: 300px;
+}
