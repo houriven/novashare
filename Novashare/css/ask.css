@@ -410,6 +410,9 @@
   .ask-result { padding-top: 36px; }
 }
 
-body {
-    padding-bottom: 500px !important;
+body::after {
+    content: "";
+    display: block;
+    height: 500px;
+    flex-shrink: 0;
 }
