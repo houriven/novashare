@@ -1,0 +1,290 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVASHARE · 导入视频</title>
+<link rel="stylesheet" href="css/base.css">
+
+<style>
+.import-page {
+    max-width: 850px;
+    margin: 0 auto;
+    padding: 110px 24px 40px !important;
+}
+
+input, textarea {
+    width: 100%;
+    padding: 15px;
+    margin: 15px 0;
+    border: 1px solid #ccc;
+    border-radius: 10px;
+    font-size: 16px;
+    box-sizing: border-box;
+}
+
+textarea {
+    height: 180px;
+    resize: vertical;
+}
+
+button {
+    background: #b54d32;
+    color: white;
+    padding: 12px 24px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    margin: 8px 0;
+}
+
+#cover {
+    width: 100%;
+    max-width: 400px;
+    border-radius: 12px;
+    margin-top: 20px;
+}
+
+#preview {
+    margin-top: 30px;
+}
+
+[hidden] { display: none !important; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+#status {
+    margin: 15px 0;
+}
+</style>
+</head>
+
+<body>
+
+<header class="site-head" id="siteHead"></header>
+
+<main class="import-page">
+
+<a href="index.html">← 返回首页</a>
+
+<h1>NOVASHARE Studio · 导入视频</h1>
+<section id="authPanel">
+<h2>管理员登录</h2>
+<form id="loginForm">
+<input id="email" type="email" placeholder="管理员邮箱" autocomplete="username" required>
+<input id="password" type="password" placeholder="密码" autocomplete="current-password" required>
+<button id="loginButton" type="submit">登录</button>
+</form>
+<p id="authStatus" role="status" aria-live="polite">正在检查登录状态…</p>
+<button id="logoutButton" type="button" hidden>退出登录</button>
+</section>
+<section id="importPanel" hidden>
+
+<h3>1. 输入B站视频链接</h3>
+
+<input id="url" placeholder="输入视频链接或BV号">
+
+<button onclick="openAPI()">获取原始数据</button>
+
+<h3>2. 粘贴JSON数据</h3>
+
+<textarea id="jsonInput"
+placeholder="将浏览器显示的全部JSON数据复制到这里"></textarea>
+
+<button onclick="parseVideo()">解析视频信息</button>
+
+<p id="status"></p>
+
+<div id="preview" hidden>
+
+<img id="cover" alt="视频封面" referrerpolicy="no-referrer">
+
+<h2 id="title"></h2>
+
+<p id="author"></p>
+
+<p id="duration"></p>
+
+<p id="desc"></p>
+
+<input id="category" value="游戏" placeholder="视频分类">
+
+<input id="tags" placeholder="视频标签，用逗号分隔">
+
+<button id="saveButton" onclick="saveVideo()">保存到公共视频库</button>
+
+</div>
+
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/database.js"></script>
+<script src="js/content.js"></script>
+<script src="js/core.js"></script>
+
+<script>
+
+FL.mountNav("");
+const el = id => document.getElementById(id);
+let session = null;
+function showSession(value) {
+    session = value;
+    el("loginForm").hidden = !!value;
+    el("logoutButton").hidden = !value;
+    el("importPanel").hidden = !value;
+    el("authStatus").textContent = value ? "已登录：" + value.user.email + "（写入权限由数据库验证）" : "请使用管理员账号登录。";
+    if (!value) {
+        videoData = null;
+        el("preview").hidden = true;
+        el("status").textContent = "";
+    }
+}
+el("loginForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    el("loginButton").disabled = true;
+    try {
+        const {data, error} = await db.auth.signInWithPassword({email: el("email").value.trim(), password: el("password").value});
+        if (error) throw error;
+        showSession(data.session);
+    } catch (error) {
+        el("authStatus").textContent = "登录失败：" + error.message;
+    } finally {
+        el("password").value = "";
+        el("loginButton").disabled = false;
+    }
+});
+el("logoutButton").addEventListener("click", async () => {
+    try {
+        const {error} = await db.auth.signOut();
+        if (error) throw error;
+        showSession(null);
+    } catch (error) { el("authStatus").textContent = "退出失败：" + error.message; }
+});
+
+let videoData = null;
+let saving = false;
+async function initAuth() {
+    try {
+        const {data, error} = await db.auth.getSession();
+        if (error) throw error;
+        showSession(data.session);
+        db.auth.onAuthStateChange((_event, nextSession) => showSession(nextSession));
+    } catch (error) { el("authStatus").textContent = "连接失败：" + error.message; }
+}
+initAuth();
+
+function openAPI() {
+
+    const input = document.getElementById("url").value;
+    const bv = input.match(/BV[a-zA-Z0-9]{10}/);
+
+    if (!bv) {
+        alert("请输入正确的BV号");
+        return;
+    }
+
+    window.open(
+        "https://api.bilibili.com/x/web-interface/view?bvid=" + bv[0],
+        "_blank",
+        "noopener,noreferrer"
+    );
+}
+
+function parseVideo() {
+
+    const status = document.getElementById("status");
+
+    videoData = null;
+    document.getElementById("preview").hidden = true;
+
+    try {
+
+        const raw = document.getElementById("jsonInput").value;
+        const result = JSON.parse(raw);
+
+        if (result.code !== 0 || !result.data) {
+            throw new Error("视频数据无效");
+        }
+
+        const data = result.data;
+        if (!data.title || typeof data.title !== "string" || typeof data.owner?.name !== "string") throw new Error("缺少标题或作者");
+        if (data.rights?.no_share === 1) throw new Error("原视频禁止分享");
+        const requested = el("url").value.match(/BV[a-zA-Z0-9]{10}/);
+        if (requested && requested[0] !== data.bvid) throw new Error("JSON 与输入的 BV 号不一致");
+        const cover = new URL(String(data.pic || "").replace(/^http:/, "https:"));
+        if (cover.protocol !== "https:" || !/(^|\.)hdslb\.com$/i.test(cover.hostname)) throw new Error("封面地址无效");
+
+        if (!/^BV[a-zA-Z0-9]{10}$/.test(data.bvid)) {
+            throw new Error("BV号无效");
+        }
+
+        videoData = {
+            kind: "video",
+            title: data.title,
+            author: data.owner.name,
+            desc: data.desc || "",
+            thumb: cover.href,
+            duration: Number.isSafeInteger(data.duration) && data.duration >= 0 ? data.duration : 0,
+            year: new Date(data.pubdate * 1000).getFullYear() || null,
+            category: "游戏",
+            tags: ["B站", "视频"],
+            views: 0,
+            source: "Bilibili",
+            src: "https://www.bilibili.com/video/" + data.bvid + "/"
+        };
+
+        document.getElementById("cover").src = videoData.thumb;
+
+        document.getElementById("title").textContent =
+            videoData.title;
+
+        document.getElementById("author").textContent =
+            "作者：" + videoData.author;
+
+        document.getElementById("duration").textContent =
+            "时长：" + Math.floor(data.duration / 60)
+            + "分" + data.duration % 60 + "秒";
+
+        document.getElementById("desc").textContent =
+            videoData.desc;
+
+        document.getElementById("preview").hidden = false;
+
+        status.textContent = "解析成功！";
+
+    } catch (error) {
+
+        status.textContent = "解析失败：" + error.message;
+
+    }
+}
+
+async function saveVideo() {
+    if (!videoData || !session || saving) return;
+    const status = el("status");
+    saving = true;
+    el("saveButton").disabled = true;
+    const row = {...videoData,
+        category: el("category").value.trim() || "其他",
+        tags: [...new Set(["B站", "视频", ...el("tags").value.split(/[,，]/).map(t => t.trim()).filter(Boolean)])]
+    };
+    try {
+        const {data, error} = await db.from("videos").insert(row).select("id").single();
+        if (error) throw error;
+        status.textContent = "已保存到公共视频库！";
+        videoData = null;
+        el("preview").hidden = true;
+        const link = document.createElement("a");
+        link.href = "watch.html?id=" + encodeURIComponent(data.id);
+        link.textContent = " 查看刚添加的视频";
+        status.appendChild(link);
+    } catch (error) {
+        status.textContent = error.code === "23505" ? "这个视频已经在公共视频库中。" : error.code === "42501" ? "没有写入权限，请确认管理员 UID 和 RLS 策略。" : "保存失败：" + error.message;
+    } finally {
+        saving = false;
+        el("saveButton").disabled = false;
+    }
+}
+</script>
+</body>
+</html>

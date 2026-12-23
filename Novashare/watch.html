@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVASHARE · 视频播放</title>
+
+<link rel="stylesheet" href="css/base.css">
+
+<style>
+main.player-page {
+    max-width: 1200px;
+    margin: 0 auto !important;
+    padding: 40px 20px 20px !important;
+}
+
+#videoTitle {
+    font-size: 28px;
+    font-weight: bold;
+    margin-top: 25px;
+    margin-bottom: 12px;
+}
+
+#videoAuthor {
+    color: #777;
+    margin-bottom: 20px;
+}
+
+#player {
+    margin-top: 20px;
+    margin-bottom: 24px;
+}
+
+#videoDesc {
+    line-height: 1.8;
+    margin-bottom: 20px;
+}
+
+iframe, video {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: none;
+    border-radius: 12px;
+    background: black;
+}
+</style>
+</head>
+
+<body>
+
+<header class="site-head" id="siteHead"></header>
+
+<main class="player-page">
+    <a href="index.html" style="
+        display: inline-block;
+        margin-top: 40px;
+        margin-bottom: 20px;
+        font-size: 16px;
+        color: #555;
+    ">
+        ← 返回首页
+    </a>
+
+    <h1 id="videoTitle"></h1>
+    <p id="videoAuthor"></p>
+
+    <div id="player"></div>
+
+    <p id="videoDesc"></p>
+    <a id="sourceLink" target="_blank"
+       rel="noopener noreferrer" hidden>观看原视频</a>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/database.js"></script>
+<script src="js/content.js"></script>
+<script src="js/core.js"></script>
+
+<script>
+FL.mountNav("");
+
+const id = new URLSearchParams(location.search).get("id");
+const player = document.getElementById("player");
+async function showVideo() {
+player.textContent = "正在读取视频...";
+let item;
+try {
+    item = await FL.Store.getContent(id);
+} catch (error) {
+    console.error(error);
+    item = FL.getContent(id);
+    if (!item) {
+        player.textContent = "数据库连接失败，请刷新重试。";
+        return;
+    }
+}
+player.textContent = "";
+
+if (item) {
+    document.getElementById("videoTitle").textContent = item.title;
+    document.getElementById("videoAuthor").textContent = item.author;
+    document.getElementById("videoDesc").textContent = item.desc;
+
+    const bv = (item.src || "").match(/BV[a-zA-Z0-9]{10}/);
+
+    if (bv) {
+        const frame = document.createElement("iframe");
+        frame.src = "https://player.bilibili.com/player.html?bvid="
+                    + bv[0] + "&autoplay=0";
+        frame.allowFullscreen = true;
+        player.appendChild(frame);
+
+        const link = document.getElementById("sourceLink");
+        link.href = "https://www.bilibili.com/video/" + bv[0] + "/";
+        link.hidden = false;
+
+    } else if (item.src) {
+        const video = document.createElement("video");
+        video.src = item.src;
+        video.controls = true;
+        player.appendChild(video);
+    } else {
+        player.textContent = "暂无视频资源";
+    }
+} else {
+    player.textContent = "找不到该视频";
+}
+}
+showVideo();
+</script>
+
+</body>
+</html>

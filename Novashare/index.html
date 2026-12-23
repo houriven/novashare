@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NOVASHARE · 你想看什么，想聊什么</title>
+<meta name="description" content="一个把视频、文章和理论放在一起的地方。说一句你想看的，我们帮你找到它；也可以直接进去和人讨论。" />
+<link rel="stylesheet" href="css/base.css" />
+<link rel="stylesheet" href="css/ask.css" />
+<style>
+.ask-feed,
+.ask-talk {
+    display: none !important;
+}
+</style>
+</head>
+<body>
+
+<header class="site-head" id="siteHead"></header>
+
+<main>
+  <!-- ===== 提问区 ===== -->
+  <section class="ask-hero" id="askHero">
+    <div class="ask-bg" aria-hidden="true">
+      <div class="ask-grain"></div>
+      <div class="ask-glow g1"></div>
+      <div class="ask-glow g2"></div>
+    </div>
+
+    <div class="ask-inner">
+      <p class="ask-kicker">
+        <span class="dot"></span> 视频 · 文章 · 理论，都在这儿
+      </p>
+
+      <h1 class="ask-title">你现在<br />想看什么，<em>想聊什么</em>？</h1>
+
+      <p class="ask-sub">
+        这里既有能一口气看完的东西，也有看得慢的东西。<br />
+      </p>
+
+      <form class="ask-box" id="askForm" autocomplete="off">
+        <label class="sr-only" for="askInput">描述你想看或想读的内容</label>
+        <svg class="ask-box-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>
+        </svg>
+        <input
+          id="askInput"
+          type="text"
+          name="q"
+          placeholder="你现在在想什么呢?!"
+          maxlength="80"
+        />
+        <button type="submit" class="ask-send" aria-label="开始找">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <path d="M5 12h13M12 5l7 7-7 7"/>
+          </svg>
+        </button>
+      </form>
+
+      <!-- 三个入口 -->
+      <div class="ask-intents">
+        <button class="intent" data-intent="watch">
+          <span class="intent-ico">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/></svg>
+          </span>
+          <span class="intent-txt">
+            <b>我想看点东西</b>
+            <i>片子、文章、理论，一起找</i>
+          </span>
+        </button>
+
+        <button class="intent" data-intent="publish">
+          <span class="intent-ico">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </span>
+          <span class="intent-txt">
+            <b>我想放点东西上来</b>
+            <i>发视频、文章，或者一篇长文</i>
+          </span>
+        </button>
+
+        <button class="intent" data-intent="discuss">
+          <span class="intent-ico">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14a2 2 0 01-2 2H8l-4 3V6a2 2 0 012-2h12a2 2 0 012 2z"/></svg>
+          </span>
+          <span class="intent-txt">
+            <b>我想说说话</b>
+            <i>去话题广场，随便聊聊</i>
+          </span>
+        </button>
+      </div>
+
+      <div class="ask-chips" id="askChips" style="display: none !important;">
+        <span class="chips-label">或者随便点一个</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 检索结果 ===== -->
+  <section class="ask-result" id="askResult" hidden>
+    <div class="result-head">
+      <p class="result-echo">你说：<q id="resultQuery"></q></p>
+      <p class="result-summary" id="resultSummary"></p>
+    </div>
+
+    <div class="result-grid" id="resultGrid"></div>
+
+    <p class="result-empty" id="resultEmpty" hidden>
+      没有完全对得上的东西。<br />
+      试试只留一个词，或者<a href="browse.html">去全部内容里翻翻 →</a>
+    </p>
+
+    <div class="result-more">
+      <a href="browse.html" class="btn btn-ghost">看全部内容</a>
+    </div>
+  </section>
+
+  <!-- ===== 最近上架 ===== -->
+  <section class="ask-feed">
+    <div class="feed-head">
+      <div>
+        <p class="section-kicker">Fresh From The Community</p>
+        <h2 class="section-title">最近放进来的</h2>
+      </div>
+      <a class="feed-all" href="browse.html">全部内容 →</a>
+    </div>
+    <div class="feed-rail" id="feedRail"></div>
+  </section>
+
+  <!-- ===== 正在讨论 ===== -->
+  <section class="ask-talk">
+    <div class="talk-head">
+      <div>
+        <p class="section-kicker">Talking Right Now</p>
+        <h2 class="section-title">正在发生的讨论</h2>
+      </div>
+      <a class="feed-all" href="discuss.html">去话题广场 →</a>
+    </div>
+    <div class="talk-grid" id="talkGrid"></div>
+  </section>
+
+  <!-- ===== 说明 ===== -->
+  <section class="ask-about">
+    <div class="about-cols">
+      <div class="about-col">
+        <span class="about-num mono">01</span>
+        <h3>三种东西，放在一起</h3>
+        <p>片子、文章、理论。能看完的，看得慢的，都在这儿。不是三个分裂的板块，是同一个搜索框里的结果。</p>
+      </div>
+      <div class="about-col">
+        <span class="about-num mono">02</span>
+        <h3>没有算法替你决定</h3>
+        <p>你说了想找什么，才找什么。首页不推你没要求的内容，也不靠时长留人。</p>
+      </div>
+      <div class="about-col">
+        <span class="about-num mono">03</span>
+        <h3>从观看到交流</h3>
+        <p>每条内容下面能讨论，也可以自己去<a href="discuss.html">话题广场</a>开一个话题。说出口的才算数。</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <span>© <span id="year"></span> NOVASHARE </span>
+  <span class="muted">内容版权归各自作者所有</span>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/database.js"></script>
+
+<script src="js/content.js"></script>
+<script src="js/core.js"></script>
+<script src="js/ask.js"></script>
+</body>
+</html>
