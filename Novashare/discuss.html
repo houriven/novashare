@@ -66,7 +66,7 @@ function render(){
   const i=node('span','community-icon');const icon=ICONS[c.icon]||ICONS.coffee;i.style.setProperty('--icon-color',icon[0]);i.style.setProperty('--icon-bg',icon[1]);i.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icon[2]+'</svg>';
   const arrow=node('span','community-arrow','→');arrow.setAttribute('aria-hidden','true');
   b.append(i,arrow,node('strong','',c.name),node('small','',c.description||''));
-  b.addEventListener('click',()=>{selected=selected===c.id?'':c.id;limit=20;render();el('discussionHeading').scrollIntoView({block:'center'});});cards.append(b);
+  b.addEventListener('click',()=>{location.href='community.html?slug='+encodeURIComponent(c.slug);});cards.append(b);
  }
  el('communityCount').textContent=`${visible.length} 个社区`;
  el('communityStatus').hidden=visible.length>0;el('communityStatus').textContent='没有找到匹配的社区。';
