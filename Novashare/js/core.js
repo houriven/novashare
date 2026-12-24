@@ -87,44 +87,13 @@
      只是显示名。真正的账号体系接后端后才有。
      ============================================================ */
 
-  const NICK_A = ["沉默的", "深夜的", "玻璃", "第七", "南方", "雨天", "半糖", "过曝", "手持", "十六毫米"];
-  const NICK_B = ["观众", "放映员", "摄影", "场记", "灯爷", "剪辑台", "录音师", "观摩者"];
-
-  function makeNickname() {
-    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-    return pick(NICK_A) + pick(NICK_B) + String(Math.floor(Math.random() * 90) + 10);
-  }
-
-  const IDENTITY_KEY = "framelight.nickname";
-
-  function readKey(k) {
-    try { return localStorage.getItem(k); } catch (e) { return null; }
-  }
-  function writeKey(k, v) {
-    try { localStorage.setItem(k, v); } catch (e) { /* 隐私模式 */ }
-  }
-
-  let _nick = readKey(IDENTITY_KEY);
-  if (!_nick) {
-    _nick = makeNickname();
-    writeKey(IDENTITY_KEY, _nick);
-  }
-
+  // Account identity comes from Supabase, never from a local nickname.
+  const IDENTITY_KEY = "framelight.nickname"; // legacy API compatibility
+  let _nick = "访客";
   function me() {
-    return {
-      nickname: _nick,
-      color: colorOf(_nick),
-      initial: _nick.slice(0, 1)
-    };
+    return { nickname: _nick, color: colorOf(_nick), initial: Array.from(_nick)[0] || "人" };
   }
-
-  function rename(name) {
-    const n = String(name || "").trim().slice(0, 16);
-    if (!n) return false;
-    _nick = n;
-    writeKey(IDENTITY_KEY, n);
-    return true;
-  }
+  function rename() { return false; } // use the authenticated profile editor
 
   /* ============================================================
      三、Store —— 持久层
@@ -350,6 +319,7 @@
         </div>
       </div>`;
 
+    _nick = "访客";
     const btn = $("#identityBtn", host);
     if (!btn || typeof db === "undefined") return;
     (async () => {
@@ -360,6 +330,7 @@
       const result = await db.from("profiles").select("nickname").eq("id", user.id).maybeSingle();
       if (!btn.isConnected) return;
       const name = result.data?.nickname || "新成员";
+      _nick = name;
       btn.title = name + " · 个人主页";
       btn.setAttribute("aria-label", btn.title);
       btn.querySelector(".avatar").textContent = Array.from(name)[0] || "人";
