@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NOVASHARE · 讨论</title>
+<link rel="stylesheet" href="css/base.css">
+<style>
+.discuss-main{max-width:1120px;margin:auto;padding:calc(var(--header-h,68px) + 52px) clamp(18px,4vw,48px) 64px;min-height:calc(100vh - 90px)}
+.discuss-kicker{color:var(--accent);font-size:12px;letter-spacing:.14em;margin:0 0 10px}.discuss-title{font-family:var(--font-serif);font-size:clamp(32px,5vw,55px);line-height:1.25;margin:0}.discuss-title em{color:var(--accent);font-style:normal}.discuss-sub{color:var(--ink-3);margin:12px 0 26px}.discuss-search{display:flex;align-items:center;gap:12px;border:1px solid var(--line-2);background:var(--surface);border-radius:999px;padding:12px 18px;max-width:720px;box-shadow:var(--shadow-s)}.discuss-search:focus-within{border-color:var(--accent)}.discuss-search svg{width:20px;flex-shrink:0;color:var(--ink-3)}.discuss-search input{min-width:0;width:100%;border:0;outline:0;background:transparent;color:var(--ink);font:inherit}.discuss-section{margin-top:36px}.discuss-section-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px}.discuss-section-head h2{font-size:22px;margin:0}.discuss-note{font-size:13px;color:var(--ink-3)}.community-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.community-card{display:flex;flex-direction:column;text-align:left;gap:9px;position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-l);padding:20px;min-height:148px;box-shadow:var(--shadow-s);cursor:pointer;transition:border-color .2s,transform .2s}.community-card:hover{border-color:var(--accent);transform:translateY(-2px)}.community-card[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}.community-icon{width:39px;height:39px;display:grid;place-items:center;border-radius:11px;background:var(--icon-bg,#fbeae5);color:var(--icon-color,#d4492a)}.community-icon svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.community-card strong{font-size:17px}.community-card small{font-size:13px;color:var(--ink-3);line-height:1.6}.community-arrow{position:absolute;right:18px;top:22px;color:var(--ink-4)}.discussion-types{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}.discussion-types button,.discuss-action{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:8px 15px;cursor:pointer;font:inherit;font-size:14px}.discussion-types button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}.discuss-action:disabled{cursor:default;color:var(--ink-3);background:var(--surface-2)}.discussion-feed{display:grid;gap:12px}.discussion-post{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:18px 22px;box-shadow:var(--shadow-s);overflow-wrap:anywhere}.discussion-post summary{cursor:pointer;list-style:none}.discussion-post summary::-webkit-details-marker{display:none}.discussion-post summary:after{content:'展开内容 ↓';display:block;color:var(--ink-3);font-size:12px;margin-top:10px}.discussion-post[open] summary:after{content:'收起内容 ↑'}.discussion-meta{display:flex;gap:8px;flex-wrap:wrap;color:var(--ink-3);font-size:12px;align-items:center}.discussion-kind{color:var(--accent-2);background:var(--accent-2-soft);padding:2px 8px;border-radius:6px}.discussion-post h3{font-size:18px;margin:8px 0 4px;line-height:1.5}.discussion-preview{font-size:14px;color:var(--ink-3);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;margin:0}.discussion-post[open] .discussion-preview{display:none}.discussion-body{white-space:pre-wrap;margin:14px 0 0;padding-top:14px;border-top:1px solid var(--line);color:var(--ink-2)}.discussion-status{text-align:center;color:var(--ink-3);padding:32px 10px;background:var(--surface-2);border:1px dashed var(--line-2);border-radius:var(--radius)}.discuss-main [hidden]{display:none!important}.discuss-main button:focus-visible,.discuss-main summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.discuss-more{display:block;margin:18px auto}.discuss-back{color:var(--accent);background:none;border:0;cursor:pointer;padding:4px 0;font:inherit;font-size:14px}.discuss-retry{display:block;margin:12px auto}
+@media(max-width:760px){.community-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.discuss-main{padding-top:calc(var(--header-h,68px) + 34px)}.community-card{padding:16px;min-height:140px}}@media(max-width:440px){.community-grid{grid-template-columns:1fr}.community-card{min-height:110px}.discussion-post{padding:16px}}@media(prefers-reduced-motion:reduce){.community-card{transition:none}.community-card:hover{transform:none}}
+</style>
+</head>
+<body>
+<header class="site-head" id="siteHead"></header>
+<main class="discuss-main">
+<p class="discuss-kicker">COMMUNITY · 讨论</p>
+<h1 class="discuss-title">有些东西，<em>值得一起聊聊。</em></h1>
+<p class="discuss-sub">交换想法，分享进展，找到与你有共同兴趣的人。</p>
+<label class="discuss-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="search" type="search" aria-label="寻找社区或话题" placeholder="寻找感兴趣的社区或话题" autocomplete="off"></label>
+<section class="discuss-section" aria-labelledby="communitiesHeading">
+<div class="discuss-section-head"><h2 id="communitiesHeading">探索社区</h2><span class="discuss-note" id="communityCount"></span></div>
+<div class="community-grid" id="communities"></div>
+<div class="discussion-status" id="communityStatus" role="status">正在读取社区…</div>
+</section>
+<section class="discuss-section" id="discussions" aria-labelledby="discussionHeading">
+<div class="discuss-section-head"><div><button class="discuss-back" type="button" id="clearCommunity" hidden>← 全部社区</button><h2 id="discussionHeading">正在发生的讨论</h2><div class="discuss-note" id="discussionSub"></div></div><button class="discuss-action" type="button" disabled>发起讨论（即将开放）</button></div>
+<div class="discussion-types" aria-label="帖子类型"><button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="topic" aria-pressed="false">话题</button><button type="button" data-type="argument" aria-pressed="false">论点</button><button type="button" data-type="creation" aria-pressed="false">创作交流</button><button type="button" data-type="help" aria-pressed="false">求助</button><button type="button" data-type="collaboration" aria-pressed="false">寻找伙伴</button></div>
+<p class="discuss-note" id="postCount" aria-live="polite"></p>
+<div class="discussion-feed" id="posts"></div>
+<div class="discussion-status" id="postStatus" role="status">正在读取讨论…</div>
+<button class="discuss-action discuss-retry" id="retry" type="button" hidden>重新加载</button>
+<button class="discuss-action discuss-more" id="more" type="button" hidden>查看更多</button>
+</section>
+</main>
+<footer class="site-footer"><span>© <span id="year"></span> NOVASHARE</span><span class="muted">内容版权归各自作者所有</span></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/database.js"></script>
+<script src="js/content.js"></script>
+<script src="js/core.js"></script>
+<script>
+(() => {
+'use strict';
+const el=id=>document.getElementById(id);
+el('year').textContent=new Date().getFullYear();
+const TYPES={topic:'话题',argument:'论点',creation:'创作交流',help:'求助',collaboration:'寻找伙伴'};
+const ICONS={
+ gamepad:['#416b59','#e8f0ee','<rect x="3" y="6" width="18" height="12" rx="4"/><path d="M7 10v4m-2-2h4m6-1h.01m3 3h.01"/>'],
+ film:['#97604a','#f5eae5','<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/>'],
+ brain:['#78658c','#f1eaf6','<path d="M12 5c-4-4-8 0-7 3-4 3-3 8 1 9 0 4 6 5 6 1V5zm0 0c4-4 8 0 7 3 4 3 3 8-1 9 0 4-6 5-6 1M5 8l3 2m11-2-3 2M7 17l2-3m8 3-2-3"/>'],
+ music:['#9c8249','#f7f0df','<path d="M9 18V5l11-2v13M9 9l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2"/><ellipse cx="17" cy="16" rx="3" ry="2"/>'],
+ code:['#426789','#e8eff7','<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18"/>'],
+ coffee:['#827366','#f0ece7','<path d="M4 8h14v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zm14 1h2a2 2 0 1 1 0 4h-2M3 21h17M8 3v2m4-2v2"/>']
+};
+const ORDER=['indie-games','film-animation','ideas-theory','music-art','science-tech','general'];
+let communities=[],posts=[],selected='',type='all',limit=20,ready=false;
+function node(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=String(text);return n;}
+function matches(fields){const words=el('search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);const hay=fields.join(' ').toLowerCase();return words.every(w=>hay.includes(w));}
+function communityName(id){return communities.find(c=>c.id===id)?.name||'社区';}
+function render(){
+ if(!ready)return;
+ const visible=communities.filter(c=>matches([c.name,c.description])||c.id===selected);
+ const cards=el('communities');cards.replaceChildren();
+ for(const c of visible){
+  const b=node('button','community-card');b.type='button';b.setAttribute('aria-pressed',String(c.id===selected));
+  const i=node('span','community-icon');const icon=ICONS[c.icon]||ICONS.coffee;i.style.setProperty('--icon-color',icon[0]);i.style.setProperty('--icon-bg',icon[1]);i.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icon[2]+'</svg>';
+  const arrow=node('span','community-arrow','→');arrow.setAttribute('aria-hidden','true');
+  b.append(i,arrow,node('strong','',c.name),node('small','',c.description||''));
+  b.addEventListener('click',()=>{selected=selected===c.id?'':c.id;limit=20;render();el('discussionHeading').scrollIntoView({block:'center'});});cards.append(b);
+ }
+ el('communityCount').textContent=`${visible.length} 个社区`;
+ el('communityStatus').hidden=visible.length>0;el('communityStatus').textContent='没有找到匹配的社区。';
+ const current=communities.find(c=>c.id===selected);
+ el('discussionHeading').textContent=current?current.name+' · 讨论':'正在发生的讨论';
+ el('discussionSub').textContent=current?current.description||'':'';
+ el('clearCommunity').hidden=!current;
+ const result=posts.filter(p=>(!selected||p.community_id===selected)&&(type==='all'||p.type===type)&&matches([p.title,p.body,communityName(p.community_id),TYPES[p.type]||'']));
+ const feed=el('posts');feed.replaceChildren();
+ for(const p of result.slice(0,limit)){
+  const details=node('details','discussion-post');const summary=node('summary');const meta=node('div','discussion-meta');
+  meta.append(node('span','discussion-kind',TYPES[p.type]||'话题'),node('span','',communityName(p.community_id)),node('span','',FL.relTime(p.created_at)));
+  summary.append(meta,node('h3','',p.title),node('p','discussion-preview',p.body||''));
+  details.append(summary,node('div','discussion-body',p.body||''));feed.append(details);
+ }
+ el('postCount').textContent=`共 ${result.length} 条讨论${result.length>limit?' · 已显示 '+limit+' 条':''}`;
+ el('postStatus').hidden=result.length>0;
+ el('postStatus').textContent=posts.length===0?'这里还没有讨论。等发帖功能开放后，就可以开始交流了。':'没有找到符合条件的讨论。';
+ el('more').hidden=result.length<=limit;
+}
+async function load(){
+ ready=false;el('communities').replaceChildren();el('posts').replaceChildren();el('communityCount').textContent='';el('postCount').textContent='';el('communityStatus').hidden=false;el('communityStatus').textContent='正在读取社区…';el('postStatus').hidden=false;el('postStatus').textContent='正在读取讨论…';el('retry').hidden=true;el('more').hidden=true;
+ try{
+  const {data,error}=await db.from('communities').select('id,slug,name,description,icon');if(error)throw error;
+  communities=(data||[]).sort((a,b)=>{const rank=s=>ORDER.includes(s)?ORDER.indexOf(s):ORDER.length;return rank(a.slug)-rank(b.slug)||a.name.localeCompare(b.name,'zh-CN');});
+  const rows=[];const size=200;
+  for(let start=0;;start+=size){const {data,error}=await db.from('threads').select('id,community_id,title,body,type,created_at').order('created_at',{ascending:false}).order('id',{ascending:false}).range(start,start+size-1);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<size)break;}
+  posts=rows;if(!communities.some(c=>c.id===selected))selected='';ready=true;render();
+ }catch(e){console.error('Discussion load failed',e);el('communityStatus').textContent='暂时无法读取社区，请检查网络及数据库读取权限。';el('postStatus').textContent='讨论暂时无法加载。';el('retry').hidden=false;}
+}
+try{FL.mountNav('discuss');}catch(e){console.error(e);el('communityStatus').textContent='网站导航组件未能加载，请刷新页面。';el('postStatus').textContent='页面组件未能加载。';return;}
+el('search').addEventListener('input',()=>{limit=20;render();});
+document.querySelectorAll('[data-type]').forEach(b=>b.addEventListener('click',()=>{type=b.dataset.type;document.querySelectorAll('[data-type]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));limit=20;render();}));
+el('clearCommunity').addEventListener('click',()=>{selected='';limit=20;render();});el('more').addEventListener('click',()=>{limit+=20;render();});el('retry').addEventListener('click',load);
+load();
+})();
+</script>
+</body>
+</html>
