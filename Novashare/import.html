@@ -79,11 +79,12 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 </section>
 <section id="importPanel" hidden>
 
-<h3>1. 输入B站视频链接</h3>
+<h3>1. 输入 Bilibili 或 YouTube 视频链接</h3>
 
-<input id="url" placeholder="输入视频链接或BV号">
+<input id="url" placeholder="输入 B站 / YouTube 视频链接或 BV 号">
 
 <button onclick="openAPI()">获取原始数据</button>
+<p>支持 YouTube 普通视频、Shorts 和 youtu.be 链接。请收录允许嵌入的内容。</p>
 
 <h3>2. 粘贴JSON数据</h3>
 
@@ -105,6 +106,8 @@ placeholder="将浏览器显示的全部JSON数据复制到这里"></textarea>
 <p id="duration"></p>
 
 <p id="desc"></p>
+<label for="summary">简介 / 原创摘要（可选）</label>
+<textarea id="summary" placeholder="填写有权使用的简介或自己的摘要"></textarea>
 
 <input id="category" value="游戏" placeholder="视频分类">
 
@@ -173,13 +176,35 @@ async function initAuth() {
 }
 initAuth();
 
+function youtubeId(value) {
+    try {
+        const u = new URL(String(value).trim());
+        if (!["https:", "http:"].includes(u.protocol)) return null;
+        const h = u.hostname.toLowerCase();
+        const p = u.pathname.split("/").filter(Boolean);
+        let id = null;
+        if (h === "youtu.be") id = p[0];
+        else if (["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "www.youtube-nocookie.com", "youtube-nocookie.com"].includes(h)) {
+            if (p[0] === "watch") id = u.searchParams.get("v");
+            else if (["shorts", "live", "embed"].includes(p[0])) id = p[1];
+        }
+        return /^[A-Za-z0-9_-]{11}$/.test(id || "") ? id : null;
+    } catch { return null; }
+}
 function openAPI() {
+    const yt = youtubeId(el("url").value);
+    if (yt) {
+        const url = "https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + yt);
+        window.open(url, "_blank", "noopener,noreferrer");
+        return;
+    }
+
 
     const input = document.getElementById("url").value;
     const bv = input.match(/BV[a-zA-Z0-9]{10}/);
 
     if (!bv) {
-        alert("请输入正确的BV号");
+        alert("请输入有效的 B站 BV 号或 YouTube 视频链接");
         return;
     }
 
@@ -202,6 +227,23 @@ function parseVideo() {
         const raw = document.getElementById("jsonInput").value;
         const result = JSON.parse(raw);
 
+        const yt = youtubeId(el("url").value);
+        if (yt) {
+            if (result.provider_name !== "YouTube" || result.type !== "video" || typeof result.title !== "string" || !result.title.trim() || typeof result.author_name !== "string") throw new Error("请粘贴 YouTube oEmbed 返回的完整视频 JSON");
+            // Read the returned iframe URL as text; never inject third-party HTML.
+            const embed = String(result.html || "").match(/\bsrc=["']([^"']+)["']/i);
+            if (!embed || youtubeId(embed[1]) !== yt) throw new Error("JSON 与输入的 YouTube 视频不一致，或该视频不允许嵌入");
+            const cover = new URL(result.thumbnail_url);
+            if (cover.protocol !== "https:" || !["i.ytimg.com", "img.youtube.com"].includes(cover.hostname) || !cover.pathname.split("/").includes(yt)) throw new Error("YouTube 封面地址无效");
+            videoData = {
+                kind: "video", title: result.title, author: result.author_name,
+                desc: "", thumb: cover.href, duration: 0, year: null,
+                category: "游戏", tags: ["YouTube", "视频"], views: 0,
+                source: "YouTube", src: "https://www.youtube.com/watch?v=" + yt
+            };
+            renderPreview();
+            return;
+        }
         if (result.code !== 0 || !result.data) {
             throw new Error("视频数据无效");
         }
@@ -233,24 +275,7 @@ function parseVideo() {
             src: "https://www.bilibili.com/video/" + data.bvid + "/"
         };
 
-        document.getElementById("cover").src = videoData.thumb;
-
-        document.getElementById("title").textContent =
-            videoData.title;
-
-        document.getElementById("author").textContent =
-            "作者：" + videoData.author;
-
-        document.getElementById("duration").textContent =
-            "时长：" + Math.floor(data.duration / 60)
-            + "分" + data.duration % 60 + "秒";
-
-        document.getElementById("desc").textContent =
-            videoData.desc;
-
-        document.getElementById("preview").hidden = false;
-
-        status.textContent = "解析成功！";
+        renderPreview();
 
     } catch (error) {
 
@@ -259,6 +284,20 @@ function parseVideo() {
     }
 }
 
+function renderPreview() {
+    el("cover").src = videoData.thumb;
+    el("title").textContent = videoData.title;
+    el("author").textContent = "作者：" + videoData.author + " · " + videoData.source;
+    el("duration").textContent = videoData.duration ? "时长：" + Math.floor(videoData.duration / 60) + "分" + videoData.duration % 60 + "秒" : "时长：暂未提供";
+    el("desc").textContent = videoData.desc || "原平台未提供简介，可自行填写原创摘要。";
+    el("summary").value = videoData.desc || "";
+    el("preview").hidden = false;
+    el("status").textContent = "解析成功！";
+}
+el("url").addEventListener("input", () => {
+    videoData = null;
+    el("preview").hidden = true;
+});
 async function saveVideo() {
     if (!videoData || !session || saving) return;
     const status = el("status");
@@ -266,7 +305,8 @@ async function saveVideo() {
     el("saveButton").disabled = true;
     const row = {...videoData,
         category: el("category").value.trim() || "其他",
-        tags: [...new Set(["B站", "视频", ...el("tags").value.split(/[,，]/).map(t => t.trim()).filter(Boolean)])]
+        desc: el("summary").value.trim(),
+        tags: [...new Set([videoData.source === "YouTube" ? "YouTube" : "B站", "视频", ...el("tags").value.split(/[,，]/).map(t => t.trim()).filter(Boolean)])]
     };
     try {
         const {data, error} = await db.from("videos").insert(row).select("id").single();

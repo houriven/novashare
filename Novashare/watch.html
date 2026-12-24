@@ -81,6 +81,21 @@ FL.mountNav("");
 
 const id = new URLSearchParams(location.search).get("id");
 const player = document.getElementById("player");
+function youtubeId(value) {
+    try {
+        const u = new URL(String(value).trim());
+        if (!["https:", "http:"].includes(u.protocol)) return null;
+        const h = u.hostname.toLowerCase();
+        const p = u.pathname.split("/").filter(Boolean);
+        let id = null;
+        if (h === "youtu.be") id = p[0];
+        else if (["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "www.youtube-nocookie.com", "youtube-nocookie.com"].includes(h)) {
+            if (p[0] === "watch") id = u.searchParams.get("v");
+            else if (["shorts", "live", "embed"].includes(p[0])) id = p[1];
+        }
+        return /^[A-Za-z0-9_-]{11}$/.test(id || "") ? id : null;
+    } catch { return null; }
+}
 async function showVideo() {
 player.textContent = "正在读取视频...";
 let item;
@@ -101,9 +116,22 @@ if (item) {
     document.getElementById("videoAuthor").textContent = item.author;
     document.getElementById("videoDesc").textContent = item.desc;
 
+    const yt = youtubeId(item.src);
     const bv = (item.src || "").match(/BV[a-zA-Z0-9]{10}/);
 
-    if (bv) {
+    if (yt) {
+        const frame = document.createElement("iframe");
+        frame.src = "https://www.youtube-nocookie.com/embed/" + yt;
+        frame.title = item.title || "YouTube video";
+        frame.allow = "accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen";
+        frame.allowFullscreen = true;
+        frame.referrerPolicy = "strict-origin-when-cross-origin";
+        player.appendChild(frame);
+        const link = document.getElementById("sourceLink");
+        link.href = "https://www.youtube.com/watch?v=" + yt;
+        link.textContent = "在 YouTube 观看原视频";
+        link.hidden = false;
+    } else if (bv) {
         const frame = document.createElement("iframe");
         frame.src = "https://player.bilibili.com/player.html?bvid="
                     + bv[0] + "&autoplay=0";
