@@ -326,8 +326,6 @@
       `<a href="${n.href}" class="${n.key === active ? "is-active" : ""}">${n.label}</a>`
     ).join("");
 
-    const m = me();
-
     host.innerHTML = `
       <div class="head-inner">
         <a class="brand" href="index.html" aria-label="NOVASHARE 首页">
@@ -345,24 +343,53 @@
         <nav class="site-nav" aria-label="主导航">${links}</nav>
 
         <div class="head-user">
-          <button class="identity-pill" id="identityBtn" title="点击改名">
-            <span class="avatar" style="background:${m.color}">${esc(m.initial)}</span>
-            <span class="identity-name">${esc(m.nickname)}</span>
-          </button>
+          <a class="identity-pill" id="identityBtn" href="account.html" title="登录" aria-label="登录">
+            <span class="avatar" style="background:var(--accent)">人</span>
+            <span class="identity-name">登录</span>
+          </a>
         </div>
       </div>`;
 
     const btn = $("#identityBtn", host);
-    if (btn) {
-      btn.addEventListener("click", () => {
-        const next = window.prompt("换个名字（只影响这台设备上的显示）", m.nickname);
-        if (next && rename(next)) {
-          mountNav(active);
-          document.dispatchEvent(new CustomEvent("fl:identity"));
-          toast("好了，现在你是「" + me().nickname + "」。");
-        }
+    if (!btn || typeof db === "undefined") return;
+    (async () => {
+      const {data, error} = await db.auth.getSession();
+      const user = data?.session?.user;
+      if (error || !user || user.is_anonymous || !btn.isConnected) return;
+      btn.href = "profile.html";
+      const result = await db.from("profiles").select("nickname").eq("id", user.id).maybeSingle();
+      if (!btn.isConnected) return;
+      const name = result.data?.nickname || "新成员";
+      btn.title = name + " · 个人主页";
+      btn.setAttribute("aria-label", btn.title);
+      btn.querySelector(".avatar").textContent = Array.from(name)[0] || "人";
+      btn.querySelector(".avatar").style.background = colorOf(name);
+      btn.querySelector(".identity-name").textContent = name;
+      const menu = document.createElement("div");
+      menu.hidden = true;
+      menu.style.cssText = "position:absolute;right:0;top:calc(100% + 8px);min-width:170px;padding:8px;background:var(--surface,#fff);border:1px solid var(--line,#ddd);border-radius:12px;box-shadow:0 8px 24px #0002;z-index:1000";
+      const parent = btn.parentElement;
+      parent.style.position = "relative";
+      for (const [label, href] of [["个人主页","profile.html"],["观看历史","profile.html#historyPanel"],["账号设置","profile.html#edit"]]) {
+        const a = document.createElement("a");
+        a.href = href; a.textContent = label;
+        a.style.cssText = "display:block;padding:9px 12px;border-radius:6px;white-space:nowrap;color:var(--ink,#222)";
+        menu.append(a);
+      }
+      const logout = document.createElement("button");
+      logout.type = "button"; logout.textContent = "退出登录";
+      logout.style.cssText = "display:block;width:100%;text-align:left;padding:9px 12px;border:0;border-top:1px solid var(--line,#ddd);background:none;color:var(--accent,#d4492a);cursor:pointer;font:inherit";
+      logout.addEventListener("click", async () => {
+        logout.disabled = true;
+        try { const {error} = await db.auth.signOut(); if (error) throw error; window.location.href = "account.html"; }
+        catch (e) { logout.disabled = false; toast("退出失败，请重试。"); }
       });
-    }
+      menu.append(logout); parent.append(menu);
+      btn.setAttribute("aria-expanded", "false");
+      btn.addEventListener("click", e => { e.preventDefault(); menu.hidden = !menu.hidden; btn.setAttribute("aria-expanded", String(!menu.hidden)); });
+      parent.addEventListener("focusout", e => { if (!parent.contains(e.relatedTarget)) { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); } });
+      parent.addEventListener("keydown", e => { if (e.key === "Escape") { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); btn.focus(); } });
+    })().catch(console.error);
   }
 
   /* ============================================================
