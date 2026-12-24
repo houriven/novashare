@@ -12,7 +12,7 @@
 
 .directory-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:25px 0 18px}.directory-controls select{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:8px 14px;color:var(--ink);font:inherit}.directory-list{display:grid;gap:12px}.directory-list .community-card{min-height:0;flex-direction:row;align-items:center;text-decoration:none;color:var(--ink);gap:16px}.directory-list .community-icon{flex:none}.directory-text{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere;flex:1}.directory-label{font-size:12px;color:var(--ink-3)}.directory-list .community-arrow{position:static}.directory-actions{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:24px}
 </style>
-</head>
+<link rel="canonical" href="https://houriven.github.io/novashare/Novashare/communities.html"></head>
 <body>
 <header class="site-head" id="siteHead"></header>
 <main class="discuss-main">
@@ -24,7 +24,7 @@
 <div class="directory-controls"><div class="discussion-types" style="margin:0" aria-label="社区类型"><button data-filter="all" aria-pressed="true">全部</button><button data-filter="official" aria-pressed="false">官方社区</button><button data-filter="user" aria-pressed="false">用户社区</button></div><select id="sort" aria-label="排序"><option value="new">最近创建</option><option value="old">最早创建</option></select></div>
 <p class="discuss-note" id="count" aria-live="polite"></p><div class="directory-list" id="list"></div><div class="discussion-status" id="status" role="status">正在读取社区…</div><button class="discuss-action discuss-more" id="more" hidden>查看更多</button><button class="discuss-action discuss-retry" id="retry" hidden>重新加载</button>
 </main>
-<footer class="site-footer"><span>© <span id="year"></span> NOVASHARE</span><span class="muted">内容版权归各自作者所有</span></footer>
+<footer class="site-footer"><span>© 2026 NOVASHARE</span><span>第三方作品版权归相应权利人所有</span><nav aria-label="网站政策" class="legal-links"><a href="about.html">关于我们</a><a href="terms.html">使用条款</a><a href="privacy.html">隐私政策</a><a href="copyright.html">版权与投诉</a><a href="guidelines.html">社区规范</a></nav><span id="year" hidden></span></footer>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="js/database.js"></script><script src="js/content.js"></script><script src="js/core.js"></script>
 <script>
 (()=>{'use strict';const el=id=>document.getElementById(id);el('year').textContent=new Date().getFullYear();

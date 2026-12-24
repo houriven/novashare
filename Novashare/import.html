@@ -56,7 +56,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
     margin: 15px 0;
 }
 </style>
-</head>
+<meta name="robots" content="noindex,follow"></head>
 
 <body>
 
@@ -86,14 +86,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 <button id="fetchButton" onclick="openAPI()">获取视频信息</button>
 <p>支持 YouTube 普通视频、Shorts 和 youtu.be 链接。请收录允许嵌入的内容。</p>
 
-<section id="manualPanel">
-<h3>2. 粘贴JSON数据（B站）</h3>
-
-<textarea id="jsonInput"
-placeholder="将浏览器显示的全部JSON数据复制到这里"></textarea>
-
-<button onclick="parseVideo()">解析视频信息</button>
-</section>
+<section id="manualPanel"><h3>2. 手动填写 B站资料</h3><p>请从原视频分享页面确认允许分享，并仅填写有权使用的资料。</p><input id="manualTitle" placeholder="原始标题"><input id="manualAuthor" placeholder="原作者"><button onclick="parseVideo()">预览 B站链接</button></section>
 
 <p id="status"></p>
 
@@ -115,12 +108,12 @@ placeholder="将浏览器显示的全部JSON数据复制到这里"></textarea>
 
 <input id="tags" placeholder="视频标签，用逗号分隔">
 
-<button id="saveButton" onclick="saveVideo()">保存到公共视频库</button>
+<label><input type="checkbox" id="rightsConfirmed"> 我已确认该视频允许分享/嵌入，且有权使用所填资料。</label><button id="saveButton" onclick="saveVideo()">保存到公共视频库</button>
 
 </div>
 
 </section>
-</main>
+</main><footer class="site-footer"><span>© 2026 NOVASHARE</span><span>第三方作品版权归相应权利人所有</span><nav aria-label="网站政策" class="legal-links"><a href="about.html">关于我们</a><a href="terms.html">使用条款</a><a href="privacy.html">隐私政策</a><a href="copyright.html">版权与投诉</a><a href="guidelines.html">社区规范</a></nav><span id="year" hidden></span></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/database.js"></script>
@@ -227,10 +220,10 @@ async function openAPI() {
             const tags = Array.isArray(info.tags) ? info.tags.filter(t => typeof t === "string") : [];
             videoData = {
                 kind: "video", title: info.title, author: info.channelTitle,
-                desc: typeof info.description === "string" ? info.description : "",
+                desc: "",
                 thumb: cover.href, duration: durationSeconds(data.contentDetails?.duration),
                 year: new Date(info.publishedAt).getUTCFullYear() || null,
-                category: "游戏", tags: ["YouTube", "视频", ...tags], views: 0,
+                category: "游戏", tags: ["YouTube", "视频"], views: 0,
                 source: "YouTube", src: "https://www.youtube.com/watch?v=" + yt
             };
             renderPreview();
@@ -251,74 +244,27 @@ async function openAPI() {
         return;
     }
 
-    window.open(
-        "https://api.bilibili.com/x/web-interface/view?bvid=" + bv[0],
-        "_blank",
-        "noopener,noreferrer"
-    );
+    el("status").textContent = "请手动填写 B站标题和作者，再预览。";
 }
-
 function parseVideo() {
-
-    const status = document.getElementById("status");
-
-    videoData = null;
-    document.getElementById("preview").hidden = true;
-
-    try {
-
-        const raw = document.getElementById("jsonInput").value;
-        const result = JSON.parse(raw);
-
-        if (youtubeId(el("url").value)) throw new Error("YouTube 请直接点击获取视频信息");
-        if (result.code !== 0 || !result.data) {
-            throw new Error("视频数据无效");
-        }
-
-        const data = result.data;
-        if (!data.title || typeof data.title !== "string" || typeof data.owner?.name !== "string") throw new Error("缺少标题或作者");
-        if (data.rights?.no_share === 1) throw new Error("原视频禁止分享");
-        const requested = el("url").value.match(/BV[a-zA-Z0-9]{10}/);
-        if (requested && requested[0] !== data.bvid) throw new Error("JSON 与输入的 BV 号不一致");
-        const cover = new URL(String(data.pic || "").replace(/^http:/, "https:"));
-        if (cover.protocol !== "https:" || !/(^|\.)hdslb\.com$/i.test(cover.hostname)) throw new Error("封面地址无效");
-
-        if (!/^BV[a-zA-Z0-9]{10}$/.test(data.bvid)) {
-            throw new Error("BV号无效");
-        }
-
-        videoData = {
-            kind: "video",
-            title: data.title,
-            author: data.owner.name,
-            desc: data.desc || "",
-            thumb: cover.href,
-            duration: Number.isSafeInteger(data.duration) && data.duration >= 0 ? data.duration : 0,
-            year: new Date(data.pubdate * 1000).getFullYear() || null,
-            category: "游戏",
-            tags: ["B站", "视频"],
-            views: 0,
-            source: "Bilibili",
-            src: "https://www.bilibili.com/video/" + data.bvid + "/"
-        };
-
-        renderPreview();
-
-    } catch (error) {
-
-        status.textContent = "解析失败：" + error.message;
-
-    }
+    videoData = null; el("preview").hidden = true;
+    const bv = el("url").value.match(/BV[a-zA-Z0-9]{10}/);
+    const title = el("manualTitle").value.trim(), author = el("manualAuthor").value.trim();
+    if (!bv || !title || !author) { el("status").textContent = "请填写有效 BV 号、标题和作者。"; return; }
+    videoData = {kind:"video",title,author,desc:"",thumb:"",duration:0,year:null,category:"游戏",tags:["B站","视频"],views:0,source:"Bilibili",src:"https://www.bilibili.com/video/"+bv[0]+"/"};
+    renderPreview();
 }
 
 function renderPreview() {
-    el("cover").src = videoData.thumb;
+    el("cover").hidden = !videoData.thumb;
+    if(videoData.thumb) el("cover").src = videoData.thumb; else el("cover").removeAttribute("src");
     el("title").textContent = videoData.title;
     el("author").textContent = "作者：" + videoData.author + " · " + videoData.source;
     el("duration").textContent = videoData.duration ? "时长：" + Math.floor(videoData.duration / 60) + "分" + videoData.duration % 60 + "秒" : "时长：暂未提供";
-    el("desc").textContent = videoData.desc || "原平台未提供简介，可自行填写原创摘要。";
-    el("summary").value = videoData.desc || "";
+    el("desc").textContent = videoData.desc || "请填写原创摘要（可选），不要复制未经授权的完整简介。";
+    el("summary").value = "";
     el("tags").value = videoData.source === "YouTube" ? videoData.tags.filter(t => !["YouTube", "视频"].includes(t)).join(", ") : "";
+    el("rightsConfirmed").checked = false;
     el("preview").hidden = false;
     el("status").textContent = "解析成功！";
 }
@@ -331,6 +277,7 @@ el("url").addEventListener("input", () => {
 });
 async function saveVideo() {
     if (!videoData || !session || saving) return;
+    if (!el("rightsConfirmed").checked) { el("status").textContent="请先确认分享权限。"; return; }
     const status = el("status");
     saving = true;
     el("saveButton").disabled = true;

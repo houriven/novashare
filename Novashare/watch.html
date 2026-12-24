@@ -44,7 +44,7 @@ iframe, video {
     background: black;
 }
 </style>
-</head>
+<meta name="robots" content="noindex,follow"></head>
 
 <body>
 
@@ -69,7 +69,7 @@ iframe, video {
     <p id="videoDesc"></p>
     <a id="sourceLink" target="_blank"
        rel="noopener noreferrer" hidden>观看原视频</a>
-</main>
+<p><a class="report-link" href="report.html">举报此内容</a></p></main><footer class="site-footer"><span>© 2026 NOVASHARE</span><span>第三方作品版权归相应权利人所有</span><nav aria-label="网站政策" class="legal-links"><a href="about.html">关于我们</a><a href="terms.html">使用条款</a><a href="privacy.html">隐私政策</a><a href="copyright.html">版权与投诉</a><a href="guidelines.html">社区规范</a></nav><span id="year" hidden></span></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/database.js"></script>
@@ -108,6 +108,13 @@ async function recordHistory(item) {
         if (error) console.warn("Watch history could not be saved", error.message);
     } catch (error) { console.warn("Watch history unavailable"); }
 }
+function offerPlayer(frame) {
+    const note = document.createElement("p"); note.textContent = "播放将连接第三方平台，可能向其发送网络及设备信息。";
+    const button = document.createElement("button"); button.type="button"; button.textContent="加载播放器";
+    button.style.cssText="padding:12px 20px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font:inherit";
+    const src=frame.src; frame.removeAttribute("src");
+    button.onclick=()=>{frame.src=src;player.replaceChildren(frame);};player.append(note,button);
+}
 async function showVideo() {
 player.textContent = "正在读取视频...";
 let item;
@@ -125,7 +132,7 @@ player.textContent = "";
 
 if (item) {
     document.getElementById("videoTitle").textContent = item.title;
-    document.getElementById("videoAuthor").textContent = item.author;
+    document.getElementById("videoAuthor").textContent = item.author + (item.source ? " · " + item.source : "");
     document.getElementById("videoDesc").textContent = item.desc;
 
     const yt = youtubeId(item.src);
@@ -138,7 +145,7 @@ if (item) {
         frame.allow = "accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen";
         frame.allowFullscreen = true;
         frame.referrerPolicy = "strict-origin-when-cross-origin";
-        player.appendChild(frame);
+        offerPlayer(frame);
         void recordHistory(item);
         const link = document.getElementById("sourceLink");
         link.href = "https://www.youtube.com/watch?v=" + yt;
@@ -149,7 +156,7 @@ if (item) {
         frame.src = "https://player.bilibili.com/player.html?bvid="
                     + bv[0] + "&autoplay=0";
         frame.allowFullscreen = true;
-        player.appendChild(frame);
+        offerPlayer(frame);
         void recordHistory(item);
 
         const link = document.getElementById("sourceLink");
@@ -173,5 +180,5 @@ if (item) {
 showVideo();
 </script>
 
-</body>
+<script>document.querySelector(".report-link").href="report.html?target="+encodeURIComponent(location.pathname.split("/").pop()+location.search);</script></body>
 </html>

@@ -457,7 +457,7 @@
         <div class="card-body">
           <h3 class="card-title">${esc(item.title)}</h3>
           <p class="card-meta">
-            <span>${esc(item.author || "佚名")}</span>
+            <span>${esc(item.author || "佚名")}${item.source ? " · " + esc(item.source) : ""}</span>
             <i class="sep"></i>
             <span>${fmtCount(item.views)} 次${esc(k.meta)}</span>
           </p>
