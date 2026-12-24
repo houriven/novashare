@@ -312,7 +312,7 @@
         <nav class="site-nav" aria-label="主导航">${links}</nav>
 
         <div class="head-user">
-          <a class="identity-pill" id="identityBtn" href="account.html" title="登录" aria-label="登录">
+          <a class="identity-pill" id="identityBtn" href="account.html" title="登录" aria-label="登录" style="visibility:hidden" aria-busy="true">
             <span class="avatar" style="background:var(--accent)">人</span>
             <span class="identity-name">登录</span>
           </a>
@@ -321,11 +321,28 @@
 
     _nick = "访客";
     const btn = $("#identityBtn", host);
-    if (!btn || typeof db === "undefined") return;
+    if (!btn) return;
+    const reveal = () => {
+      if (!btn.isConnected) return;
+      btn.style.visibility = "visible";
+      btn.removeAttribute("aria-busy");
+    };
+    const unavailable = () => {
+      if (!btn.isConnected) return;
+      btn.title = "账号状态暂时无法读取";
+      btn.setAttribute("aria-label", btn.title);
+      btn.querySelector(".identity-name").textContent = "账号";
+    };
+    if (typeof db === "undefined") {
+      unavailable();
+      reveal();
+      return;
+    }
     (async () => {
       const {data, error} = await db.auth.getSession();
       const user = data?.session?.user;
-      if (error || !user || user.is_anonymous || !btn.isConnected) return;
+      if (error) throw error;
+      if (!user || user.is_anonymous || !btn.isConnected) return;
       btn.href = "profile.html";
       const result = await db.from("profiles").select("nickname").eq("id", user.id).maybeSingle();
       if (!btn.isConnected) return;
@@ -360,7 +377,10 @@
       btn.addEventListener("click", e => { e.preventDefault(); menu.hidden = !menu.hidden; btn.setAttribute("aria-expanded", String(!menu.hidden)); });
       parent.addEventListener("focusout", e => { if (!parent.contains(e.relatedTarget)) { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); } });
       parent.addEventListener("keydown", e => { if (e.key === "Escape") { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); btn.focus(); } });
-    })().catch(console.error);
+    })().catch(error => {
+      console.error(error);
+      unavailable();
+    }).finally(reveal);
   }
 
   /* ============================================================
