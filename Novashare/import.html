@@ -83,15 +83,17 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 
 <input id="url" placeholder="输入 B站 / YouTube 视频链接或 BV 号">
 
-<button onclick="openAPI()">获取原始数据</button>
+<button id="fetchButton" onclick="openAPI()">获取视频信息</button>
 <p>支持 YouTube 普通视频、Shorts 和 youtu.be 链接。请收录允许嵌入的内容。</p>
 
-<h3>2. 粘贴JSON数据</h3>
+<section id="manualPanel">
+<h3>2. 粘贴JSON数据（B站）</h3>
 
 <textarea id="jsonInput"
 placeholder="将浏览器显示的全部JSON数据复制到这里"></textarea>
 
 <button onclick="parseVideo()">解析视频信息</button>
+</section>
 
 <p id="status"></p>
 
@@ -107,7 +109,7 @@ placeholder="将浏览器显示的全部JSON数据复制到这里"></textarea>
 
 <p id="desc"></p>
 <label for="summary">简介 / 原创摘要（可选）</label>
-<textarea id="summary" placeholder="填写有权使用的简介或自己的摘要"></textarea>
+<textarea id="summary" placeholder="检查原始简介，或填写有权使用的简介 / 自己的摘要"></textarea>
 
 <input id="category" value="游戏" placeholder="视频分类">
 
@@ -137,6 +139,7 @@ function showSession(value) {
     el("importPanel").hidden = !value;
     el("authStatus").textContent = value ? "已登录：" + value.user.email + "（写入权限由数据库验证）" : "请使用管理员账号登录。";
     if (!value) {
+        requestVersion++;
         videoData = null;
         el("preview").hidden = true;
         el("status").textContent = "";
@@ -166,6 +169,7 @@ el("logoutButton").addEventListener("click", async () => {
 
 let videoData = null;
 let saving = false;
+let requestVersion = 0;
 async function initAuth() {
     try {
         const {data, error} = await db.auth.getSession();
@@ -191,15 +195,54 @@ function youtubeId(value) {
         return /^[A-Za-z0-9_-]{11}$/.test(id || "") ? id : null;
     } catch { return null; }
 }
-function openAPI() {
+function durationSeconds(value) {
+    const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(value || "");
+    if (!m) return 0;
+    const seconds = Number(m[1] || 0) * 86400 + Number(m[2] || 0) * 3600 + Number(m[3] || 0) * 60 + Number(m[4] || 0);
+    return Number.isSafeInteger(seconds) && seconds <= 2147483647 ? seconds : 0;
+}
+async function openAPI() {
     const yt = youtubeId(el("url").value);
     if (yt) {
-        const url = "https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + yt);
-        window.open(url, "_blank", "noopener,noreferrer");
+        if (!session) return;
+        const version = ++requestVersion;
+        videoData = null;
+        el("preview").hidden = true;
+        el("manualPanel").hidden = true;
+        el("fetchButton").disabled = true;
+        el("status").textContent = "正在获取 YouTube 视频信息…";
+        try {
+            const { data, error } = await db.functions.invoke("youtube-info", { body: { videoId: yt } });
+            if (version !== requestVersion || !session) return;
+            if (error) {
+                let detail = error.message;
+                try { const body = await error.context.json(); if (body.error) detail = body.error; } catch {}
+                throw new Error(detail);
+            }
+            const info = data?.snippet;
+            if (data?.id !== yt || !info || typeof info.title !== "string" || !info.title.trim() || typeof info.channelTitle !== "string") throw new Error("返回的视频数据不完整");
+            if (data.status?.embeddable !== true || data.status?.privacyStatus !== "public") throw new Error("该视频并非允许嵌入的公开视频");
+            const cover = new URL(info.thumbnails?.maxres?.url || info.thumbnails?.standard?.url || info.thumbnails?.high?.url || info.thumbnails?.medium?.url || info.thumbnails?.default?.url || "https://i.ytimg.com/vi/" + yt + "/hqdefault.jpg");
+            if (cover.protocol !== "https:" || !["i.ytimg.com", "img.youtube.com"].includes(cover.hostname) || !cover.pathname.split("/").includes(yt)) throw new Error("YouTube 封面地址无效");
+            const tags = Array.isArray(info.tags) ? info.tags.filter(t => typeof t === "string") : [];
+            videoData = {
+                kind: "video", title: info.title, author: info.channelTitle,
+                desc: typeof info.description === "string" ? info.description : "",
+                thumb: cover.href, duration: durationSeconds(data.contentDetails?.duration),
+                year: new Date(info.publishedAt).getUTCFullYear() || null,
+                category: "游戏", tags: ["YouTube", "视频", ...tags], views: 0,
+                source: "YouTube", src: "https://www.youtube.com/watch?v=" + yt
+            };
+            renderPreview();
+            el("status").textContent = "获取成功！请检查简介、分类和标签后保存。";
+        } catch (error) {
+            if (version === requestVersion) el("status").textContent = "获取失败：" + error.message;
+        } finally {
+            el("fetchButton").disabled = false;
+        }
         return;
     }
-
-
+    el("manualPanel").hidden = false;
     const input = document.getElementById("url").value;
     const bv = input.match(/BV[a-zA-Z0-9]{10}/);
 
@@ -227,23 +270,7 @@ function parseVideo() {
         const raw = document.getElementById("jsonInput").value;
         const result = JSON.parse(raw);
 
-        const yt = youtubeId(el("url").value);
-        if (yt) {
-            if (result.provider_name !== "YouTube" || result.type !== "video" || typeof result.title !== "string" || !result.title.trim() || typeof result.author_name !== "string") throw new Error("请粘贴 YouTube oEmbed 返回的完整视频 JSON");
-            // Read the returned iframe URL as text; never inject third-party HTML.
-            const embed = String(result.html || "").match(/\bsrc=["']([^"']+)["']/i);
-            if (!embed || youtubeId(embed[1]) !== yt) throw new Error("JSON 与输入的 YouTube 视频不一致，或该视频不允许嵌入");
-            const cover = new URL(result.thumbnail_url);
-            if (cover.protocol !== "https:" || !["i.ytimg.com", "img.youtube.com"].includes(cover.hostname) || !cover.pathname.split("/").includes(yt)) throw new Error("YouTube 封面地址无效");
-            videoData = {
-                kind: "video", title: result.title, author: result.author_name,
-                desc: "", thumb: cover.href, duration: 0, year: null,
-                category: "游戏", tags: ["YouTube", "视频"], views: 0,
-                source: "YouTube", src: "https://www.youtube.com/watch?v=" + yt
-            };
-            renderPreview();
-            return;
-        }
+        if (youtubeId(el("url").value)) throw new Error("YouTube 请直接点击获取视频信息");
         if (result.code !== 0 || !result.data) {
             throw new Error("视频数据无效");
         }
@@ -291,10 +318,14 @@ function renderPreview() {
     el("duration").textContent = videoData.duration ? "时长：" + Math.floor(videoData.duration / 60) + "分" + videoData.duration % 60 + "秒" : "时长：暂未提供";
     el("desc").textContent = videoData.desc || "原平台未提供简介，可自行填写原创摘要。";
     el("summary").value = videoData.desc || "";
+    el("tags").value = videoData.source === "YouTube" ? videoData.tags.filter(t => !["YouTube", "视频"].includes(t)).join(", ") : "";
     el("preview").hidden = false;
     el("status").textContent = "解析成功！";
 }
 el("url").addEventListener("input", () => {
+    requestVersion++;
+    el("manualPanel").hidden = !!youtubeId(el("url").value);
+    el("status").textContent = "";
     videoData = null;
     el("preview").hidden = true;
 });

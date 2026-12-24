@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NOVASHARE · 浏览</title>
+<link rel="stylesheet" href="css/base.css">
+<style>
+.browse-main{max-width:1400px;margin:auto;padding:calc(var(--header-h,68px) + 54px) clamp(18px,4vw,48px) 64px;min-height:calc(100vh - 90px)}
+.browse-kicker{color:var(--accent);font-size:12px;letter-spacing:.14em;margin:0 0 10px}.browse-title{font-family:var(--font-serif);font-size:clamp(32px,5vw,55px);line-height:1.25;margin:0}.browse-title em{color:var(--accent);font-style:normal}.browse-sub{color:var(--ink-3);margin:12px 0 28px}.browse-search{display:flex;align-items:center;gap:12px;border:1px solid var(--line-2);background:var(--surface);border-radius:999px;padding:12px 18px;max-width:720px;box-shadow:var(--shadow-s)}.browse-search:focus-within{border-color:var(--accent)}.browse-search svg{width:20px;flex-shrink:0;color:var(--ink-3)}.browse-search input{min-width:0;width:100%;border:0;outline:0;background:transparent;color:var(--ink);font:inherit}.browse-types{display:flex;gap:8px;flex-wrap:wrap;margin:26px 0 17px}.browse-types button,.browse-more,.browse-retry{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 18px;cursor:pointer;font:inherit;font-size:14px}.browse-types button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}.browse-filters{display:flex;flex-wrap:wrap;gap:10px;padding-bottom:20px;border-bottom:1px solid var(--line)}.browse-filters select{max-width:100%;background:var(--surface);border:1px solid var(--line-2);border-radius:9px;padding:8px 12px;font:inherit;font-size:14px;color:var(--ink-2)}.browse-filters #sort{margin-left:auto}.browse-count{color:var(--ink-3);font-size:13px;margin:20px 0 12px}.browse-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}.browse-grid .card-thumb{aspect-ratio:16/9}.browse-grid .card-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}.browse-grid .card-meta{flex-wrap:wrap;overflow-wrap:anywhere}.browse-grid .card-desc{overflow-wrap:anywhere}.browse-grid .card-hits{margin-top:auto}.browse-status{text-align:center;padding:54px 12px;color:var(--ink-3)}.browse-more{display:block;margin:28px auto 0}.browse-retry{margin-top:12px}.browse-main [hidden]{display:none!important}.browse-main button:focus-visible,.browse-main select:focus-visible,.browse-main .work-card:focus-visible{outline:2px solid var(--accent);outline-offset:3px}@media(max-width:1100px){.browse-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:780px){.browse-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.browse-filters #sort{margin-left:0}}@media(max-width:420px){.browse-grid{grid-template-columns:1fr}.browse-main{padding-top:calc(var(--header-h,68px) + 32px)}}
+</style>
+</head>
+<body>
+<header class="site-head" id="siteHead"></header>
+<main class="browse-main">
+<p class="browse-kicker">EXPLORE · 浏览</p>
+<h1 class="browse-title">发现一些<em>有意思的东西。</em></h1>
+<p class="browse-sub">不同的平台，不同的声音，都在这里。</p>
+<label class="browse-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="search" type="search" aria-label="搜索内容" placeholder="搜索标题、作者、简介或标签" autocomplete="off"></label>
+<div class="browse-types" aria-label="内容类型"><button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="video" aria-pressed="false">视频</button><button type="button" data-type="essay" aria-pressed="false">文章</button><button type="button" data-type="original" aria-pressed="false">原创内容</button></div>
+<div class="browse-filters"><select id="source" aria-label="平台"><option value="">所有平台</option></select><select id="sort" aria-label="排序"><option value="new">最近收录</option><option value="old">最早收录</option></select></div>
+<p class="browse-count" id="count" aria-live="polite"></p>
+<div class="browse-grid" id="grid"></div>
+<div class="browse-status" id="status" role="status">正在读取公共内容库…</div>
+<button class="browse-retry" id="retry" hidden type="button">重新加载</button>
+<button class="browse-more" id="more" hidden type="button">查看更多</button>
+</main>
+<footer class="site-footer"><span>© <span id="year"></span> NOVASHARE</span><span class="muted">内容版权归各自作者所有</span></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/database.js"></script>
+<script src="js/content.js"></script>
+<script src="js/core.js"></script>
+<script>
+(() => {
+  'use strict';
+  const el = id => document.getElementById(id);
+  el('year').textContent = new Date().getFullYear();
+  let rows = [], type = 'all', limit = 24, ready = false;
+  const grid = el('grid'), status = el('status');
+  function platform(v) {
+    const s = String(v.source || '').toLowerCase(), url = String(v.src || '');
+    if (s.includes('youtube') || /(?:youtube\.com|youtu\.be)/i.test(url)) return 'YouTube';
+    if (s.includes('bilibili') || s.includes('b站') || /(?:bilibili\.com|b23\.tv|BV[a-zA-Z0-9]{10})/i.test(url)) return 'Bilibili';
+    return v.source || '其他';
+  }
+  function options(id, values) {
+    const select = el(id), first = select.options[0].textContent;
+    select.replaceChildren(new Option(first, ''));
+    [...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN')).forEach(v=>select.add(new Option(v,v)));
+  }
+  function render() {
+    if (!ready) return;
+    const words = el('search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const result = rows.filter(v => {
+      if (type !== 'all' && type !== 'video') return false;
+      if (el('source').value && v.platform !== el('source').value) return false;
+      const hay = [v.title,v.author,v.desc,v.category,v.platform,...v.tags].join(' ').toLowerCase();
+      return words.every(w=>hay.includes(w));
+    }).sort((a,b)=> (el('sort').value==='old'?1:-1)*((Date.parse(a.at)||0)-(Date.parse(b.at)||0)));
+    grid.innerHTML = result.slice(0,limit).map(v=>FL.contentHTML(v,{hitTags:v.tags})).join('');
+    [...grid.children].forEach((card,i)=>{
+      const meta=card.querySelector('.card-meta');
+      if(meta){ const source=document.createElement('span');source.textContent=' · '+result[i].platform;meta.append(source); }
+      const img=card.querySelector('img');
+      if(img) img.addEventListener('error',()=>{img.hidden=true;},{once:true});
+    });
+    el('count').textContent=`共 ${result.length} 条内容${result.length>limit?' · 已显示 '+limit+' 条':''}`;
+    status.hidden=!!result.length;
+    status.textContent=type==='essay'||type==='original'?'此类内容尚未开放，敬请期待。': '没有找到符合条件的内容，试试其他关键词或筛选条件。';
+    el('more').hidden=result.length<=limit;
+  }
+  async function load(){
+    ready=false; grid.replaceChildren(); el('count').textContent='';status.hidden=false;status.textContent='正在读取公共内容库…';el('retry').hidden=true;el('more').hidden=true;
+    try {
+      const all=[]; const size=500;
+      for(let offset=0;;offset+=size){
+        const {data,error}=await db.from('videos').select('*').order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+size-1);
+        if(error)throw error;
+        if(!Array.isArray(data))throw new Error('Invalid response');
+        all.push(...data);if(data.length<size)break;
+      }
+      rows=all.map(v=>({...v,kind:'video',category:String(v.category||'其他'),tags:Array.isArray(v.tags)?v.tags.filter(t=>typeof t==='string'):[],at:v.created_at,platform:platform(v)}));
+      options('source',rows.map(v=>v.platform));
+      ready=true;limit=24;render();
+    } catch(e){console.error('Browse load failed',e);status.textContent='暂时无法读取公共内容库，请检查网络后重试。';el('retry').hidden=false;}
+  }
+  try {FL.mountNav('browse');FL.bindCards(grid);}catch(e){console.error(e);status.textContent='网站组件未能加载，请刷新页面。';return;}
+  const reset=()=>{limit=24;render();};
+  document.querySelectorAll('[data-type]').forEach(btn=>btn.addEventListener('click',()=>{type=btn.dataset.type;document.querySelectorAll('[data-type]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));reset();}));
+  el('search').addEventListener('input',reset);['source','sort'].forEach(id=>el(id).addEventListener('change',reset));
+  el('more').addEventListener('click',()=>{limit+=24;render();});el('retry').addEventListener('click',load);
+  el('search').value=new URLSearchParams(location.search).get('q')||'';
+  load();
+})();
+</script>
+</body>
+</html>
