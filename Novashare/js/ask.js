@@ -336,8 +336,7 @@
     btn.addEventListener("click", () => {
       const kind = btn.dataset.intent;
       if (kind === "watch") {
-        $("#askInput").focus();
-        $("#askInput").scrollIntoView({ behavior: "smooth", block: "center" });
+        window.location.href = "browse.html";
         return;
       }
       if (kind === "publish") { window.location.href = "create.html"; return; }
