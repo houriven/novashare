@@ -24,7 +24,7 @@
 <div class="discussion-status" id="communityStatus" role="status">正在读取社区…</div>
 </section>
 <section class="discuss-section" id="discussions" aria-labelledby="discussionHeading">
-<div class="discuss-section-head"><div><button class="discuss-back" type="button" id="clearCommunity" hidden>← 全部社区</button><h2 id="discussionHeading">正在发生的讨论</h2><div class="discuss-note" id="discussionSub"></div></div><button class="discuss-action" type="button" disabled>发起讨论（即将开放）</button></div>
+<div class="discuss-section-head"><div><button class="discuss-back" type="button" id="clearCommunity" hidden>← 全部社区</button><h2 id="discussionHeading">正在发生的讨论</h2><div class="discuss-note" id="discussionSub"></div></div><a class="discuss-action" id="newThread" href="new-thread.html">＋ 发起讨论</a></div>
 <div class="discussion-types" aria-label="帖子类型"><button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="topic" aria-pressed="false">话题</button><button type="button" data-type="argument" aria-pressed="false">论点</button><button type="button" data-type="creation" aria-pressed="false">创作交流</button><button type="button" data-type="help" aria-pressed="false">求助</button><button type="button" data-type="collaboration" aria-pressed="false">寻找伙伴</button></div>
 <p class="discuss-note" id="postCount" aria-live="polite"></p>
 <div class="discussion-feed" id="posts"></div>
@@ -80,11 +80,11 @@ function render(){
   const details=node('details','discussion-post');const summary=node('summary');const meta=node('div','discussion-meta');
   meta.append(node('span','discussion-kind',TYPES[p.type]||'话题'),node('span','',communityName(p.community_id)),node('span','',FL.relTime(p.created_at)));
   summary.append(meta,node('h3','',p.title),node('p','discussion-preview',p.body||''));
-  details.append(summary,node('div','discussion-body',p.body||''));feed.append(details);
+  const a=node('a','discuss-back','查看讨论与回复 →');a.href='thread.html?id='+encodeURIComponent(p.id);details.append(summary,node('div','discussion-body',p.body||''),a);feed.append(details);
  }
  el('postCount').textContent=`共 ${result.length} 条讨论${result.length>limit?' · 已显示 '+limit+' 条':''}`;
  el('postStatus').hidden=result.length>0;
- el('postStatus').textContent=posts.length===0?'这里还没有讨论。等发帖功能开放后，就可以开始交流了。':'没有找到符合条件的讨论。';
+ el('postStatus').textContent=posts.length===0?'这里还没有讨论。欢迎发起第一个话题。':'没有找到符合条件的讨论。';
  el('more').hidden=result.length<=limit;
 }
 async function load(){
