@@ -96,6 +96,18 @@ function youtubeId(value) {
         return /^[A-Za-z0-9_-]{11}$/.test(id || "") ? id : null;
     } catch { return null; }
 }
+async function recordHistory(item) {
+    try {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.id || "")) return;
+        const { data } = await db.auth.getUser();
+        if (!data.user) return;
+        const { error } = await db.from("watch_history").upsert({
+            user_id: data.user.id, video_id: item.id,
+            watched_at: new Date().toISOString()
+        }, { onConflict: "user_id,video_id" });
+        if (error) console.warn("Watch history could not be saved", error.message);
+    } catch (error) { console.warn("Watch history unavailable"); }
+}
 async function showVideo() {
 player.textContent = "正在读取视频...";
 let item;
@@ -127,6 +139,7 @@ if (item) {
         frame.allowFullscreen = true;
         frame.referrerPolicy = "strict-origin-when-cross-origin";
         player.appendChild(frame);
+        void recordHistory(item);
         const link = document.getElementById("sourceLink");
         link.href = "https://www.youtube.com/watch?v=" + yt;
         link.textContent = "在 YouTube 观看原视频";
@@ -137,6 +150,7 @@ if (item) {
                     + bv[0] + "&autoplay=0";
         frame.allowFullscreen = true;
         player.appendChild(frame);
+        void recordHistory(item);
 
         const link = document.getElementById("sourceLink");
         link.href = "https://www.bilibili.com/video/" + bv[0] + "/";
@@ -148,6 +162,7 @@ if (item) {
         video.src = item.src;
         video.controls = true;
         player.appendChild(video);
+        void recordHistory(item);
     } else {
         player.textContent = "暂无视频资源";
     }
