@@ -104,7 +104,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 <section id="extraPanel" hidden>
 <h3 id="extraHeading">2. 视频资料</h3>
 <p><a id="extraOriginal" target="_blank" rel="noopener noreferrer">打开原视频</a> · <a id="extraApi" target="_blank" rel="noopener noreferrer" hidden>打开抖音官方 JSON</a></p>
-<div id="douyinJson" hidden><p>可复制官方接口 JSON，自动填写标题；接口不提供作者或封面。</p><textarea id="extraJson" placeholder="粘贴官方 JSON（可选）"></textarea><button type="button" id="extraRead">解析抖音资料</button></div>
+<div id="nicoXml" hidden><p>自动获取失败时，可打开 XML 资料接口，复制完整 XML 后在此解析（仅使用有权获取及使用的资料）。</p><p><a id="nicoApi" target="_blank" rel="noopener noreferrer">打开 Niconico XML 接口</a></p><textarea id="nicoXmlText" placeholder="粘贴完整 XML"></textarea><button type="button" id="nicoRead">解析 Niconico XML</button></div><div id="douyinJson" hidden><p>可复制官方接口 JSON，自动填写标题；接口不提供作者或封面。</p><textarea id="extraJson" placeholder="粘贴官方 JSON（可选）"></textarea><button type="button" id="extraRead">解析抖音资料</button></div>
 <input id="extraTitle" placeholder="原始标题（必填）"><input id="extraAuthor" placeholder="原作者（选填）">
 <input id="extraCover" type="url" placeholder="有权使用的 HTTPS 封面链接（选填）">
 <input id="extraDuration" type="number" min="0" max="2147483647" placeholder="时长（秒，选填）"><input id="extraViews" type="number" min="0" max="2147483647" placeholder="原平台播放量（选填）"><input id="extraYear" type="number" min="1900" max="2100" placeholder="发布年份（选填）">
@@ -224,27 +224,30 @@ async function openAPI() {
     if (extra) {
         requestVersion++; videoData=null; el("preview").hidden=true; el("manualPanel").hidden=true;
         el("extraPanel").hidden=false; el("extraHeading").textContent="2. "+extra.source+" 视频资料";
-        el("extraOriginal").href=extra.src; el("extraApi").hidden=!extra.api; el("douyinJson").hidden=true; el("extraApi").hidden=true;
+        el("nicoXml").hidden=true; el("extraOriginal").href=extra.src; el("extraApi").hidden=!extra.api; el("douyinJson").hidden=true; el("extraApi").hidden=true;
         if(extra.api) el("extraApi").href=extra.api;
         el("extraAuthor").placeholder=extra.source==="Niconico"?"原作者（必填，自动获取后可编辑）":"原作者（选填）";
         if (extra.source === "Niconico") {
             const version=requestVersion;
-            nicoBlocked=null;
+            el("nicoApi").href="https://ext.nicovideo.jp/api/getthumbinfo/"+extra.id;
             el("fetchButton").disabled=true;
             el("extraPreview").disabled=true;
             el("status").textContent="正在获取 Niconico 视频资料…";
             try {
                 const {data,error}=await db.functions.invoke("niconico-info",{body:{videoId:extra.id}});
                 if(version!==requestVersion || !session) return;
-                if(error) throw error;
+                if(error) {
+                    let detail=error.message;
+                    try { const body=await error.context.json(); if(typeof body.error==="string") detail=body.error; if(body.upstreamStatus) detail+=" (HTTP "+body.upstreamStatus+")"; } catch {}
+                    throw new Error(detail);
+                }
                 if(data?.id!==extra.id || typeof data.xml!=="string") throw new Error("资料不完整");
-                const info=parseNicoXml(data.xml,extra.id);
-                if(info.blocked){nicoBlocked=extra.id; throw new Error(info.message);}
-                for(const [id,value] of Object.entries({extraTitle:info.title,extraAuthor:info.author,extraCover:info.cover,extraDuration:info.duration,extraViews:info.views,extraYear:info.year})) el(id).value=value;
+                applyNicoXml(data.xml,extra.id);
                 el("status").textContent="Niconico 资料已获取，请检查后点击预览；缺少的资料可补充。";
             } catch(error) {
                 if(version!==requestVersion || !session) return;
-                el("status").textContent=nicoBlocked===extra.id?error.message:"自动查询失败，可在确认原视频允许嵌入后手动填写。请检查 niconico-info 后台。";
+                el("nicoXml").hidden=false;
+                el("status").textContent=nicoBlocked===extra.id?error.message:"自动查询失败："+error.message+"。可使用上方 XML 解析。";
             } finally {el("fetchButton").disabled=false; el("extraPreview").disabled=false;}
         } else if (extra.api) {
             const version=requestVersion;
@@ -332,6 +335,27 @@ function biliId(value) {
     }
     return null;
 }
+function applyNicoXml(xml,id) {
+    const info=parseNicoXml(xml,id);
+    if(info.blocked){nicoBlocked=id; videoData=null; el("preview").hidden=true; throw new Error(info.message);}
+    nicoBlocked=null;
+    videoData=null; el("preview").hidden=true;
+    for(const [field,value] of Object.entries({extraTitle:info.title,extraAuthor:info.author,extraCover:info.cover,extraDuration:info.duration,extraViews:info.views,extraYear:info.year})) el(field).value=value;
+}
+el("nicoRead").addEventListener("click",()=>{
+    videoData=null; el("preview").hidden=true;
+    try {
+        const extra=NovaPlatforms.parse(el("url").value);
+        if(!extra || extra.source!=="Niconico") throw new Error("请先输入 Niconico 视频链接");
+        let xml=el("nicoXmlText").value.trim();
+        const start=xml.indexOf("<nicovideo_thumb_response");
+        if(start<0 || /<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error("请粘贴完整 XML");
+        // Browser XML viewers may prepend a plain-text notice.
+        xml=xml.slice(start);
+        applyNicoXml(xml,extra.id);
+        el("status").textContent="XML 解析成功，请检查后点击预览视频资料。";
+    } catch(e) {el("status").textContent="解析失败："+e.message;}
+});
 function parseNicoXml(xml,id) {
     if(xml.length>500000 || /<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error("无效 XML");
     const doc=new DOMParser().parseFromString(xml,"application/xml");
@@ -443,6 +467,7 @@ function renderPreview() {
 el("url").addEventListener("input", () => {
     requestVersion++;
     el("extraPanel").hidden=true;
+    el("nicoXml").hidden=true; el("nicoXmlText").value="";
     for(const id of ["extraTitle","extraAuthor","extraCover","extraDuration","extraViews","extraYear","extraJson"])el(id).value="";
     el("manualPanel").hidden = true;
     el("manualTitle").value = "";
