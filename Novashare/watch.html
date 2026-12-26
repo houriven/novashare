@@ -139,7 +139,7 @@ if (item) {
     if(item.original_owner_id) void NovaSocial.creator(document.getElementById('videoCreator'),item.original_owner_id,item.author,item.src==='novashare-upload:'+item.id?'来源：NOVASHARE · 原创':'原创作者（已审核声明）').catch(console.warn);
     if(item.original_owner_id && NovaSocial.uuid(item.id)) void NovaSocial.reactions(document.getElementById('videoReactions'),'video',item.id).catch(console.warn);
 
-    if(item.original_owner_id && NovaSocial.uuid(item.id)) void NovaVideoComments.mount(document.getElementById('videoComments'),item.id).catch(console.warn);
+    if(item.original_owner_id && NovaSocial.uuid(item.id)) void NovaVideoComments.mount(document.getElementById('videoComments'),item.id,item.original_owner_id).catch(console.warn);
     const yt = youtubeId(item.src);
     const bv = (item.src || "").match(/BV[a-zA-Z0-9]{10}/);
     const extra = NovaPlatforms.parse(item.src);
