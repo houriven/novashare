@@ -18,7 +18,7 @@
 <p class="browse-sub">不同的平台，不同的声音，都在这里。</p>
 <label class="browse-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="search" type="search" aria-label="搜索内容" placeholder="搜索标题、作者、简介或标签" autocomplete="off"></label>
 <div class="browse-types" aria-label="内容类型"><button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="video" aria-pressed="false">视频</button><button type="button" data-type="image" aria-pressed="false">图片</button><button type="button" data-type="essay" aria-pressed="false">文章</button></div>
-<div class="browse-filters"><label style="display:flex;align-items:center;gap:6px;font-size:14px"><input type="checkbox" id="originalOnly">仅查看原创作品</label><select id="source" aria-label="平台"><option value="">所有平台</option></select><select id="sort" aria-label="排序"><option value="new">最近收录</option><option value="old">最早收录</option></select></div>
+<div class="browse-filters"><select id="socialView" aria-label="内容范围"><option value="all">全部内容</option><option value="following">关注动态</option><option value="saved">我的收藏</option><option value="liked">我的喜欢</option></select><label style="display:flex;align-items:center;gap:6px;font-size:14px"><input type="checkbox" id="originalOnly">仅查看原创作品</label><select id="source" aria-label="平台"><option value="">所有平台</option></select><select id="sort" aria-label="排序"><option value="new">最近收录</option><option value="old">最早收录</option></select></div>
 <p class="browse-count" id="count" aria-live="polite"></p>
 <div class="browse-grid" id="grid"></div>
 <div class="browse-status" id="status" role="status">正在读取公共内容库…</div>
@@ -29,7 +29,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/database.js"></script>
 <script src="js/content.js"></script>
-<script src="js/core.js"></script>
+<script src="js/core.js"></script><script src="js/social.js"></script>
 <script>
 (() => {
   'use strict';
@@ -50,11 +50,16 @@
     select.replaceChildren(new Option(first, ''));
     [...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN')).forEach(v=>select.add(new Option(v,v)));
   }
+  let socialView='all', followed=new Set(), reactions=new Set(), socialSequence=0;
+  const rowKind=v=>v.kind==='video'?'video':v.kind==='image'?'image':'article';
+  async function changeSocial(){const seq=++socialSequence;const mode=el('socialView').value;if(mode==='all'){socialView='all';reset();return;}try{const u=await NovaSocial.me();if(seq!==socialSequence)return;if(!u){location.href='account.html';return;}const keys=[];for(let offset=0;;offset+=200){const q=mode==='following'?db.from('creator_follows').select('creator_id').eq('follower_id',u.id).order('creator_id'):db.from('content_reactions').select('kind,content_id').eq('user_id',u.id).eq('action',mode==='saved'?'save':'like').order('kind').order('content_id');const r=await q.range(offset,offset+199);if(r.error)throw r.error;keys.push(...r.data);if(r.data.length<200)break;}if(seq!==socialSequence)return;if(mode==='following')followed=new Set(keys.map(x=>x.creator_id));else reactions=new Set(keys.map(x=>x.kind+':'+x.content_id));socialView=mode;if(mode==='following')el('sort').value='new';reset();}catch(e){if(seq!==socialSequence)return;FL.toast('暂时无法读取关注或收藏');el('socialView').value=socialView;}}
   function render() {
     if (!ready) return;
     const words = el('search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const result = rows.filter(v => {
       if (type !== 'all' && v.kind!==type) return false;
+      if(socialView==='following'&&(!FL.isOriginal(v)||!followed.has(v.kind==='video'?v.original_owner_id:v.user_id)))return false;
+      if(['saved','liked'].includes(socialView)&&!reactions.has(rowKind(v)+':'+v.id))return false;
       if (el('originalOnly').checked && !FL.isOriginal(v)) return false;
       if (el('source').value && v.platform !== el('source').value) return false;
       const hay = [v.title,v.author,v.desc,v.category,v.platform,...v.tags].join(' ').toLowerCase();
@@ -83,6 +88,7 @@
         if(!Array.isArray(data))throw new Error('Invalid response');
         all.push(...data);if(data.length<size)break;
       }
+      const hosted=all.filter(v=>v.src==='novashare-upload:'+v.id);for(let i=0;i<hosted.length;i+=50){try{const part=hosted.slice(i,i+50);const r=await db.storage.from('novashare-video-covers').createSignedUrls(part.map(v=>v.id+'/cover.jpg'),300);const map=new Map((r.data||[]).map(x=>[x.path,x.signedUrl]));for(const v of part)v.thumb=map.get(v.id+'/cover.jpg')||'';}catch{}}
       rows=all.map(v=>({...v,kind:'video',category:String(v.category||'其他'),tags:Array.isArray(v.tags)?v.tags.filter(t=>typeof t==='string'):[],at:v.created_at,platform:platform(v)}));
       try{rows.push(...(await loadCloudImages()).map(v=>({...v,platform:v.source})));}catch(e){console.warn('Image library unavailable',e?.message);}
       try{rows.push(...(await loadCloudArticles()).map(v=>({...v,platform:v.source})));}catch(e){console.warn('Article library unavailable',e?.message);}
@@ -96,7 +102,8 @@
   el('search').addEventListener('input',reset);['source','sort','originalOnly'].forEach(id=>el(id).addEventListener('change',reset));
   el('more').addEventListener('click',()=>{limit+=24;render();});el('retry').addEventListener('click',load);
   el('search').value=new URLSearchParams(location.search).get('q')||'';
-  load();
+  el('socialView').onchange=changeSocial;const initialView=new URLSearchParams(location.search).get('view');if(['following','saved','liked'].includes(initialView))el('socialView').value=initialView;
+  load().then(()=>{if(el('socialView').value!=='all')void changeSocial();});
 })();
 </script>
 </body>
