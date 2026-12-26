@@ -60,7 +60,7 @@
     grid.innerHTML = result.slice(0,limit).map(v=>FL.contentHTML(v,{hitTags:v.tags})).join('');
     [...grid.children].forEach((card,i)=>{
       const meta=card.querySelector('.card-meta');
-      if(meta){ const source=document.createElement('span');source.textContent=' · '+result[i].platform;meta.append(source); }
+      if(meta && !result[i].source){ const source=document.createElement('span');source.textContent=' · '+result[i].platform;meta.append(source); }
       const img=card.querySelector('img');
       if(img) img.addEventListener('error',()=>{img.hidden=true;},{once:true});
     });

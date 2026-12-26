@@ -459,7 +459,7 @@
           <p class="card-meta">
             <span>${esc(item.author || "佚名")}${item.source ? " · " + esc(item.source) : ""}</span>
             <i class="sep"></i>
-            <span>${fmtCount(item.views)} 次${esc(k.meta)}</span>
+            <span>${item.kind === "video" ? (Number(item.views)>0 ? fmtCount(item.views) + " 次原平台播放" : "播放量暂无") : fmtCount(item.views) + " 次" + esc(k.meta)}</span>
           </p>
           <p class="card-desc">${esc(item.desc)}</p>
           ${tagHTML}
