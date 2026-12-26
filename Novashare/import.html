@@ -88,23 +88,17 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 <input id="url" placeholder="输入 B站 / YouTube 视频链接或 BV 号">
 
 <button id="fetchButton" onclick="openAPI()">获取视频信息</button>
-<p>YouTube 支持自动获取。B站支持 BV 号、完整视频链接及分享文字识别。请收录允许嵌入的内容。</p>
+<p>YouTube 支持自动获取。B站使用 JSON 导入。请收录允许嵌入的内容。</p>
 
 <section id="manualPanel" hidden>
-<h3>2. B站资料</h3>
-<p>在B站打开原视频，复制分享文字（如果包含标题和作者），粘贴到下面即可自动填入可识别的信息。只有链接时仍需补充标题和作者。</p>
-<a id="biliOriginal" href="https://www.bilibili.com/" target="_blank" rel="noopener noreferrer">打开原视频</a>
-<label for="shareText">分享文字（可选）</label><textarea id="shareText" placeholder="例如：【视频标题-哔哩哔哩】 https://www.bilibili.com/video/BV…"></textarea>
-<button type="button" id="readShare">识别分享文字</button>
-<label for="manualTitle">原始标题</label><input id="manualTitle" placeholder="原始标题">
-<label for="manualAuthor">原作者</label><input id="manualAuthor" placeholder="原作者">
-<label for="metadataJson">视频资料 JSON（可选，仅粘贴有权使用的数据）</label><textarea id="metadataJson" placeholder="粘贴包含 bvid、title、owner、pic、duration、stat.view 的视频资料 JSON"></textarea>
-<button type="button" id="readMetadata">识别视频资料</button>
-<label for="manualCover">封面链接（可选）</label><input id="manualCover" type="url" placeholder="https://…hdslb.com/…" />
-<label for="manualViews">原平台播放量（可选，填写整数）</label><input id="manualViews" type="number" min="0" max="2147483647" step="1" placeholder="例如 12345" />
-<label for="manualYear">发布年份（可选）</label><input id="manualYear" type="number" min="1900" max="2100" step="1" />
-<label for="manualDuration">时长（秒，可选）</label><input id="manualDuration" type="number" min="0" max="2147483647" step="1" placeholder="例如 120">
-<button type="button" onclick="parseVideo()">预览并继续</button>
+<h3>2. 粘贴 B站 JSON 数据</h3>
+<p>打开资料接口，复制完整 JSON，再粘贴到下方。仅使用有权获取及使用的资料。</p>
+<p><a id="biliOriginal" target="_blank" rel="noopener noreferrer">打开原视频</a> · <a id="biliApi" target="_blank" rel="noopener noreferrer">打开 JSON 接口</a></p>
+<textarea id="metadataJson" placeholder="将浏览器显示的完整 JSON 粘贴到这里"></textarea>
+<button type="button" id="readMetadata">解析视频信息</button>
+<div hidden>
+<input id="manualTitle"><input id="manualAuthor"><input id="manualCover"><input id="manualViews"><input id="manualYear"><input id="manualDuration">
+</div>
 </section>
 
 <p id="status"></p>
@@ -120,14 +114,14 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 <p id="duration"></p>
 
 <p id="desc"></p>
-<label for="summary">简介 / 原创摘要（可选）</label>
-<textarea id="summary" placeholder="填写自己的推荐理由或有权使用的摘要"></textarea>
+<label for="summary">视频简介（选填）</label>
+<textarea id="summary" placeholder="简单介绍视频或写下推荐理由"></textarea>
 
 <input id="category" value="游戏" placeholder="视频分类">
 
 <input id="tags" placeholder="视频标签，用逗号分隔">
 
-<label><input type="checkbox" id="rightsConfirmed"> 我已确认该视频允许分享/嵌入，且有权使用所填资料。</label><button id="saveButton" onclick="saveVideo()">保存到公共视频库</button>
+<label><input type="checkbox" id="rightsConfirmed"> 我已确认该视频允许分享/嵌入，且有权使用所填资料。</label><button id="saveButton" onclick="saveVideo()">保存到公共视频库</button> <button id="repairButton" type="button" onclick="repairMetadata()">更新已收录视频资料</button>
 
 </div>
 
@@ -263,9 +257,9 @@ async function openAPI() {
     }
     el("manualPanel").hidden = false;
     el("biliOriginal").href = "https://www.bilibili.com/video/" + bv + "/";
-    if (el("url").value.includes("【")) el("shareText").value = el("url").value;
-    readShare();
-    el("status").textContent = "已识别 BV 号。请检查标题和作者，再预览。";
+    el("biliApi").href = "https://api.bilibili.com/x/web-interface/view?bvid=" + encodeURIComponent(bv);
+    window.open(el("biliApi").href, "_blank", "noopener,noreferrer");
+    el("status").textContent = "复制接口返回的完整 JSON，然后点击解析视频信息。";
 }
 function biliId(value) {
     const text = String(value || "").trim();
@@ -281,23 +275,6 @@ function biliId(value) {
     }
     return null;
 }
-function readShare() {
-    const text = el("shareText").value.trim();
-    if (!text) return;
-    const sharedId = biliId(text), currentId = biliId(el("url").value);
-    if (sharedId && currentId && sharedId !== currentId) {
-        el("status").textContent = "分享文字与当前视频链接不一致，请核对。";
-        return;
-    }
-    const match = /【([^】]+)】/.exec(text);
-    const explicitTitle = /^(?:标题|视频标题)[:：]\s*(.+)$/m.exec(text);
-    const explicitAuthor = /^(?:UP主|作者|原作者)[:：]\s*(.+)$/im.exec(text);
-    const title = (explicitTitle?.[1] || match?.[1] || "").replace(/\s*[-—|｜]\s*哔哩哔哩\s*$/, "").trim();
-    if (title) el("manualTitle").value = title;
-    if (explicitAuthor) el("manualAuthor").value = explicitAuthor[1].trim();
-    el("status").textContent = title || explicitAuthor ? "已识别分享文字，请核对并补全缺失资料。" : "分享文字未包含可识别的标题或作者，请补充。";
-}
-el("readShare").addEventListener("click", readShare);
 function validCount(value) {
     if (value == null || String(value).trim() === "") return 0;
     const n = Number(value);
@@ -319,6 +296,7 @@ el("readMetadata").addEventListener("click", () => {
         if (d.rights?.no_share === 1 || d.rights?.no_share === true) throw new Error("该视频禁止分享");
         if (typeof d.title !== "string" || !d.title.trim() || typeof d.owner?.name !== "string" || !d.owner.name.trim()) throw new Error("缺少标题或作者");
         const cover = coverUrl(d.pic);
+        if (!cover) throw new Error("JSON 缺少封面 pic 字段，请复制完整视频资料。");
         el("manualTitle").value = d.title;
         el("manualAuthor").value = d.owner.name;
         el("manualCover").value = cover;
@@ -326,7 +304,7 @@ el("readMetadata").addEventListener("click", () => {
         el("manualViews").value = d.stat?.view == null ? "" : validCount(d.stat.view);
         el("manualYear").value = d.pubdate ? new Date(Number(d.pubdate)*1000).getUTCFullYear() || "" : "";
         videoData = null; el("preview").hidden = true;
-        el("status").textContent = "资料已识别，请核对封面、播放量和分享权限，再预览。";
+        parseVideo();
     } catch (e) { el("status").textContent = "识别失败：" + e.message; }
 });
 function parseVideo() {
@@ -352,7 +330,7 @@ function renderPreview() {
     el("author").textContent = "作者：" + videoData.author + " · " + videoData.source;
     el("duration").textContent = videoData.duration ? "时长：" + Math.floor(videoData.duration / 60) + "分" + videoData.duration % 60 + "秒" : "时长：暂未提供";
     el("duration").textContent += videoData.views > 0 ? " · 原平台播放量：" + videoData.views.toLocaleString("zh-CN") : " · 播放量未提供或为零";
-    el("desc").textContent = videoData.desc || "请填写原创摘要（可选），不要复制未经授权的完整简介。";
+    el("desc").textContent = videoData.desc || "";
     el("summary").value = "";
     el("tags").value = videoData.source === "YouTube" ? videoData.tags.filter(t => !["YouTube", "视频"].includes(t)).join(", ") : "";
     el("rightsConfirmed").checked = false;
@@ -362,7 +340,6 @@ function renderPreview() {
 el("url").addEventListener("input", () => {
     requestVersion++;
     el("manualPanel").hidden = true;
-    el("shareText").value = "";
     el("manualTitle").value = "";
     el("manualAuthor").value = "";
     el("manualDuration").value = "";
@@ -372,6 +349,21 @@ el("url").addEventListener("input", () => {
     el("preview").hidden = true;
 });
 for (const id of ["manualTitle","manualAuthor","manualCover","manualViews","manualYear","manualDuration"]) el(id).addEventListener("input", () => { videoData=null; el("preview").hidden=true; });
+async function repairMetadata() {
+    if (!videoData || !session || saving || !el("rightsConfirmed").checked) { el("status").textContent="请先解析资料并确认分享权限。"; return; }
+    if (!confirm("更新已有视频的封面、播放量、时长和年份？保留原有简介、分类、标签和下架状态。")) return;
+    saving=true; el("repairButton").disabled=true; el("saveButton").disabled=true;
+    try {
+        const {thumb,views,duration,year,src,source}=videoData;
+        const patch={thumb,views,duration,year};
+        if(source==="YouTube") Object.assign(patch,{api_refreshed_at:videoData.api_refreshed_at,api_available:true});
+        const {data,error}=await db.from("videos").update(patch).eq("src",src).select("id");
+        if(error) throw error;
+        if(!data?.length) throw new Error("没有找到可更新的同链接记录，或没有更新权限；请检查管理员权限及数据库中的 src。");
+        el("status").textContent="已有视频资料已更新，请刷新浏览页面。";
+    } catch(e) { el("status").textContent="更新失败："+e.message; }
+    finally { saving=false; el("repairButton").disabled=false; el("saveButton").disabled=false; }
+}
 async function saveVideo() {
     if (!videoData || !session || saving) return;
     if (!el("rightsConfirmed").checked) { el("status").textContent="请先确认分享权限。"; return; }
