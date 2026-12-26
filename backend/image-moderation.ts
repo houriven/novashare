@@ -15,7 +15,7 @@ Deno.serve(async(req:Request)=>{
   if(authError||!auth.user||auth.user.is_anonymous)return reply({error:'Sign in required'},401);
   const {id}=await req.json();
   if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return reply({error:'Invalid ID'},400);
-  const {data:row,error}=await db.from('image_posts').update({status:'checking'}).eq('id',id).eq('user_id',auth.user.id).eq('mode','original').eq('status','draft').select('id,storage_path,title,description').maybeSingle();
+  const {data:row,error}=await db.from('image_posts').update({status:'checking'}).eq('id',id).eq('user_id',auth.user.id).not('storage_path','is',null).eq('status','draft').select('id,storage_path,title,description').maybeSingle();
   if(error)throw error;
   if(!row)return reply({error:'No eligible draft'},409);
   locked=id;

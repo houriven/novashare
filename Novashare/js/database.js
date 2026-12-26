@@ -33,7 +33,7 @@ async function loadCloudImages() {
   const signed=new Map();
   const paths=all.filter(x=>x.storage_path).map(x=>x.storage_path);
   for(let i=0;i<paths.length;i+=50){const {data,error}=await db.storage.from('novashare-images').createSignedUrls(paths.slice(i,i+50),300);if(!error)for(const r of data||[])if(r.signedUrl)signed.set(r.path,r.signedUrl);}
-  return all.filter(x=>x.mode==='original'?signed.has(x.storage_path):!!safeImageHttps(x.preview_url)).map(x=>({...x,kind:'image',desc:x.description,thumb:x.mode==='original'?(signed.get(x.storage_path)||''):(safeImageHttps(x.preview_url)||''),source:x.mode==='original'?'NOVASHARE':(safeImageHttps(x.source_url)?new URL(x.source_url).hostname.replace(/^www\./,''):'外部图片'),at:x.created_at,year:new Date(x.created_at).getFullYear(),tags:x.tags||[]}));
+  return all.filter(x=>x.storage_path?signed.has(x.storage_path):!!safeImageHttps(x.preview_url)).map(x=>({...x,kind:'image',desc:x.description,thumb:x.storage_path?(signed.get(x.storage_path)||''):(safeImageHttps(x.preview_url)||''),source:x.mode==='original'?'NOVASHARE':(safeImageHttps(x.source_url)?new URL(x.source_url).hostname.replace(/^www\./,''):'外部图片'),at:x.created_at,year:new Date(x.created_at).getFullYear(),tags:x.tags||[]}));
 }
 function safeImageHttps(value){try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null;}catch{return null;}}
 
