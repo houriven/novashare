@@ -318,6 +318,7 @@
         <nav class="site-nav" aria-label="主导航">${links}</nav>
 
         <div class="head-user">
+          <a href="messages.html" id="nsMessageNav" title="消息" aria-label="消息" style="display:inline-flex;align-items:center;gap:4px;margin-right:8px;color:var(--ink)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H4l2-4a8 8 0 1 1 14-4Z"/></svg><span hidden></span></a>
           <a class="identity-pill" id="identityBtn" href="account.html" title="登录" aria-label="登录" style="visibility:hidden" aria-busy="true">
             <span class="avatar" style="background:var(--accent)">人</span>
             <span class="identity-name">登录</span>
@@ -350,6 +351,9 @@
       if (error) throw error;
       if (!user || user.is_anonymous || !btn.isConnected) return;
       btn.href = "profile.html";
+      const messageNav=host.querySelector('#nsMessageNav');
+      const updateUnread=async()=>{try{if(!messageNav?.isConnected)return;const r=await db.from('ns_messages').select('id',{count:'exact',head:true}).eq('recipient_id',user.id).is('read_at',null);if(!r.error&&messageNav.isConnected){const n=messageNav.querySelector('span');n.hidden=!r.count;n.textContent=r.count>99?'99+':String(r.count||'');}}catch{}};
+      void updateUnread();const messageTimer=setInterval(()=>{if(!messageNav?.isConnected)clearInterval(messageTimer);else if(!document.hidden)void updateUnread();},30000);
       const result = await db.from("profiles").select("nickname").eq("id", user.id).maybeSingle();
       if (!btn.isConnected) return;
       const name = result.data?.nickname || "新成员";
