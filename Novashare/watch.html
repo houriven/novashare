@@ -75,6 +75,7 @@ iframe, video {
 <script src="js/database.js"></script>
 <script src="js/content.js"></script>
 <script src="js/core.js"></script>
+<script src="js/platforms.js"></script>
 
 <script>
 FL.mountNav("");
@@ -137,6 +138,7 @@ if (item) {
 
     const yt = youtubeId(item.src);
     const bv = (item.src || "").match(/BV[a-zA-Z0-9]{10}/);
+    const extra = NovaPlatforms.parse(item.src);
 
     if (yt) {
         const frame = document.createElement("iframe");
@@ -151,6 +153,15 @@ if (item) {
         link.href = "https://www.youtube.com/watch?v=" + yt;
         link.textContent = "在 YouTube 观看原视频";
         link.hidden = false;
+    } else if (extra) {
+        const frame=document.createElement("iframe");
+        frame.title=item.title || extra.source;
+        frame.allowFullscreen=true; frame.allow="fullscreen; encrypted-media; picture-in-picture";
+        frame.referrerPolicy="strict-origin-when-cross-origin";
+        frame.src=extra.embed;
+        if(extra.source==="抖音") frame.style.cssText="display:block;max-width:480px;aspect-ratio:9/16;margin:0 auto;";
+        offerPlayer(frame); void recordHistory(item);
+        const link=document.getElementById("sourceLink"); link.href=extra.src; link.textContent="在 "+extra.source+" 观看原视频"; link.hidden=false;
     } else if (bv) {
         const frame = document.createElement("iframe");
         frame.src = "https://player.bilibili.com/player.html?bvid="

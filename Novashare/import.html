@@ -83,12 +83,12 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 </section>
 <section id="importPanel" hidden>
 
-<h3>1. 输入 Bilibili 或 YouTube 视频链接</h3>
+<h3>1. 输入视频链接（B站 / YouTube / Niconico / 抖音）</h3>
 
-<input id="url" placeholder="输入 B站 / YouTube 视频链接或 BV 号">
+<input id="url" placeholder="输入视频完整链接或 BV 号">
 
 <button id="fetchButton" onclick="openAPI()">获取视频信息</button>
-<p>YouTube 支持自动获取。B站使用 JSON 导入。请收录允许嵌入的内容。</p>
+<p>YouTube 自动获取，B站 JSON 导入，Niconico 与抖音支持嵌入。请收录允许嵌入的内容。</p>
 
 <section id="manualPanel" hidden>
 <h3>2. 粘贴 B站 JSON 数据</h3>
@@ -101,7 +101,16 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 </div>
 </section>
 
-<p id="status"></p>
+<section id="extraPanel" hidden>
+<h3 id="extraHeading">2. 视频资料</h3>
+<p><a id="extraOriginal" target="_blank" rel="noopener noreferrer">打开原视频</a> · <a id="extraApi" target="_blank" rel="noopener noreferrer" hidden>打开抖音官方 JSON</a></p>
+<div id="douyinJson" hidden><p>可复制官方接口 JSON，自动填写标题；接口不提供作者或封面。</p><textarea id="extraJson" placeholder="粘贴官方 JSON（可选）"></textarea><button type="button" id="extraRead">解析抖音资料</button></div>
+<input id="extraTitle" placeholder="原始标题（必填）"><input id="extraAuthor" placeholder="原作者（必填）">
+<input id="extraCover" type="url" placeholder="有权使用的 HTTPS 封面链接（选填）">
+<input id="extraDuration" type="number" min="0" max="2147483647" placeholder="时长（秒，选填）"><input id="extraViews" type="number" min="0" max="2147483647" placeholder="原平台播放量（选填）"><input id="extraYear" type="number" min="1900" max="2100" placeholder="发布年份（选填）">
+<button type="button" id="extraPreview">预览视频资料</button>
+</section>
+<p id="status" role="status"></p>
 
 <div id="preview" hidden>
 
@@ -132,6 +141,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 <script src="js/database.js"></script>
 <script src="js/content.js"></script>
 <script src="js/core.js"></script>
+<script src="js/platforms.js"></script>
 
 <script>
 
@@ -208,6 +218,16 @@ function durationSeconds(value) {
     return Number.isSafeInteger(seconds) && seconds <= 2147483647 ? seconds : 0;
 }
 async function openAPI() {
+    el("extraPanel").hidden = true;
+    const extra = NovaPlatforms.parse(el("url").value);
+    if (extra) {
+        requestVersion++; videoData=null; el("preview").hidden=true; el("manualPanel").hidden=true;
+        el("extraPanel").hidden=false; el("extraHeading").textContent="2. "+extra.source+" 视频资料";
+        el("extraOriginal").href=extra.src; el("extraApi").hidden=!extra.api; el("douyinJson").hidden=!extra.api;
+        if(extra.api) el("extraApi").href=extra.api;
+        el("status").textContent=extra.api?"可打开官方 JSON 获取标题，再补充作者及封面。":"请在原视频分享菜单确认允许外部播放器，再填写资料。";
+        return;
+    }
     const yt = youtubeId(el("url").value);
     if (yt) {
         if (!session) return;
@@ -252,7 +272,7 @@ async function openAPI() {
     const bv = biliId(el("url").value);
     if (!bv) {
         el("manualPanel").hidden = true;
-        el("status").textContent = "请输入有效的B站 BV 号或 YouTube 链接。短链接请先打开，再复制完整视频地址。";
+        el("status").textContent = "请输入有效的 B站、YouTube、Niconico 或抖音视频链接。抖音短链接请先打开，再复制完整 /video/ 地址。";
         return;
     }
     el("manualPanel").hidden = false;
@@ -323,6 +343,32 @@ function parseVideo() {
     renderPreview();
 }
 
+
+el("extraRead").addEventListener("click",()=>{
+  try {
+    const extra=NovaPlatforms.parse(el("url").value), j=JSON.parse(el("extraJson").value);
+    if(!extra || extra.source!=="抖音" || j.err_no!==0 || typeof j.data?.video_title!=="string") throw new Error("官方接口未返回有效公开视频资料");
+    // Only inspect the iframe URL as text; never execute supplied HTML.
+    const match=/\bsrc\s*=\s*["']([^"']+)["']/i.exec(j.data.iframe_code||"");
+    const u=new URL((match?.[1]||"").replace(/&amp;/g,"&"));
+    if(u.origin!=="https://open.douyin.com" || u.pathname!=="/player/video" || u.searchParams.get("vid")!==extra.id) throw new Error("JSON 与当前视频不一致");
+    el("extraTitle").value=j.data.video_title; videoData=null; el("preview").hidden=true;
+    el("status").textContent="标题已获取，请补充作者，再预览。";
+  } catch(e){el("status").textContent="解析失败："+e.message;}
+});
+el("extraPreview").addEventListener("click",()=>{
+  try {
+    const extra=NovaPlatforms.parse(el("url").value), title=el("extraTitle").value.trim(), author=el("extraAuthor").value.trim();
+    if(!extra||!title||!author) throw new Error("请填写标题和作者");
+    const count=id=>{const v=el(id).value.trim(); if(v&&!/^\d+$/.test(v))throw new Error("数字字段必须为非负整数"); if(Number(v)>2147483647)throw new Error("数字超出数据库范围"); return Number(v||0);};
+    const year=count("extraYear"); if(year&&(year<1900||year>2100))throw new Error("年份无效");
+    let thumb=el("extraCover").value.trim(); if(thumb){const u=new URL(thumb);if(u.protocol!=="https:"||u.username||u.password||u.port)throw new Error("封面须为 HTTPS 图片链接");thumb=u.href;}
+    videoData={kind:"video",title,author,thumb,desc:"",duration:count("extraDuration"),views:count("extraViews"),year:year||null,category:"游戏",tags:[extra.source,"视频"],source:extra.source,src:extra.src};
+    renderPreview();
+  }catch(e){videoData=null;el("preview").hidden=true;el("status").textContent=e.message;}
+});
+for(const id of ["extraTitle","extraAuthor","extraCover","extraDuration","extraViews","extraYear","extraJson"])el(id).addEventListener("input",()=>{videoData=null;el("preview").hidden=true;});
+
 function renderPreview() {
     el("cover").hidden = !videoData.thumb;
     if(videoData.thumb) el("cover").src = videoData.thumb; else el("cover").removeAttribute("src");
@@ -339,6 +385,8 @@ function renderPreview() {
 }
 el("url").addEventListener("input", () => {
     requestVersion++;
+    el("extraPanel").hidden=true;
+    for(const id of ["extraTitle","extraAuthor","extraCover","extraDuration","extraViews","extraYear","extraJson"])el(id).value="";
     el("manualPanel").hidden = true;
     el("manualTitle").value = "";
     el("manualAuthor").value = "";
@@ -373,7 +421,7 @@ async function saveVideo() {
     const row = {...videoData,
         category: el("category").value.trim() || "其他",
         desc: el("summary").value.trim(),
-        tags: [...new Set([videoData.source === "YouTube" ? "YouTube" : "B站", "视频", ...el("tags").value.split(/[,，]/).map(t => t.trim()).filter(Boolean)])]
+        tags: [...new Set([videoData.source === "Bilibili" ? "B站" : videoData.source, "视频", ...el("tags").value.split(/[,，]/).map(t => t.trim()).filter(Boolean)])]
     };
     try {
         const {data, error} = await db.from("videos").insert(row).select("id").single();

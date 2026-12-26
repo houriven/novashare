@@ -41,6 +41,8 @@
     const s = String(v.source || '').toLowerCase(), url = String(v.src || '');
     if (s.includes('youtube') || /(?:youtube\.com|youtu\.be)/i.test(url)) return 'YouTube';
     if (s.includes('bilibili') || s.includes('b站') || /(?:bilibili\.com|b23\.tv|BV[a-zA-Z0-9]{10})/i.test(url)) return 'Bilibili';
+    if (s.includes('niconico') || /(?:nicovideo\.jp|nico\.ms)/i.test(url)) return 'Niconico';
+    if (s === '抖音' || s === 'douyin' || /douyin\.com/i.test(url)) return '抖音';
     return v.source || '其他';
   }
   function options(id, values) {
