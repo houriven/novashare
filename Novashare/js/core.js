@@ -135,8 +135,10 @@
 
   // Cloud records take priority over older local copies of the same video.
   let cloudVideos = [];
+  let cloudImages = [];
   let cloudLoad = null;
   function contentKey(item) {
+    if(item.kind === "image") return "image:" + item.id;
     const bv = String(item.src || "").match(/BV[a-zA-Z0-9]{10}/);
     return bv ? "bilibili:" + bv[0] : (item.src ? item.kind + ":" + item.src : "id:" + item.id);
   }
@@ -147,6 +149,7 @@
         try {
           const rows = await loadCloudVideos();
           cloudVideos = rows.map(row => ({ ...row, kind: "video", category: row.category || "其他", tags: Array.isArray(row.tags) ? row.tags : [], at: row.created_at }));
+          if(typeof loadCloudImages === "function") { try { cloudImages=await loadCloudImages(); } catch(e) { console.warn("Image library unavailable",e?.message);cloudImages=[]; } }
         } finally { cloudLoad = null; }
       })();
     }
@@ -418,12 +421,18 @@
 
   const CONTENT_HREF = {
     video: "watch.html",
+    image: "image.html",
     essay: "read.html",
     theory: "read.html"
   };
 
   function contentHTML(item, opts) {
     opts = opts || {};
+    if(item.kind==="image") {
+      const href="image.html?id="+encodeURIComponent(item.id);
+      const thumb=item.thumb ? `<img src="${esc(item.thumb)}" alt="${esc(item.title)}" loading="lazy" referrerpolicy="no-referrer">` : `<span class="image-link-placeholder">图片作品 · 查看来源</span>`;
+      return `<article class="work-card image-card" data-kind="image" data-id="${esc(item.id)}" data-href="${esc(href)}" tabindex="0" role="link" aria-label="${esc(item.title)}"><div class="card-thumb image-thumb">${thumb}</div><div class="card-body"><span class="image-type">${item.mode==="original"?"原创图片":"图片分享"}</span><h3 class="card-title">${esc(item.title)}</h3><p class="card-meta">${esc(item.author)} · ${esc(item.category)}</p><p class="card-desc">${esc(item.desc)}</p></div></article>`;
+    }
     const [a, b] = item.palette || ["rgba(212,73,42,.45)", "rgba(28,78,70,.45)"];
     const k = KINDS[item.kind] || KINDS.essay;
     const href = `${CONTENT_HREF[item.kind] || "read.html"}?id=${encodeURIComponent(item.id)}`;
@@ -516,7 +525,7 @@
 
   const allContentSync = () => {
     const seen = new Set();
-    return cloudVideos.concat(readJSON(K_CREATED, []), CONTENT).filter(item => {
+    return cloudVideos.concat(cloudImages, readJSON(K_CREATED, []), CONTENT).filter(item => {
       const key = contentKey(item);
       if (seen.has(key)) return false;
       seen.add(key);

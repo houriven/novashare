@@ -275,6 +275,7 @@ const CATEGORIES = ["全部", "剧情短片", "纪录片", "广告", "实验影�
 
 /* 内容形态 */
 const KINDS = {
+  image: { label: "图片", ico: "text", meta: "" },
   video:  { label: "视频", ico: "play",  meta: "播放" },
   essay:  { label: "文章", ico: "text",  meta: "阅读" },
   theory: { label: "理论", ico: "book",  meta: "阅读" }

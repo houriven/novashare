@@ -229,6 +229,9 @@ async function openAPI() {
         el("extraAuthor").placeholder=extra.source==="Niconico"?"原作者（必填，自动获取后可编辑）":"原作者（选填）";
         if (extra.source === "Niconico") {
             const version=requestVersion;
+            const fallbackTab=window.open("about:blank","_blank");
+            if(fallbackTab){fallbackTab.opener=null;try{fallbackTab.document.body.textContent="正在查询 Niconico 资料；失败时将打开 XML 接口。";}catch{}}
+            let openedFallback=false;
             el("nicoApi").href="https://ext.nicovideo.jp/api/getthumbinfo/"+extra.id;
             el("fetchButton").disabled=true;
             el("extraPreview").disabled=true;
@@ -247,8 +250,9 @@ async function openAPI() {
             } catch(error) {
                 if(version!==requestVersion || !session) return;
                 el("nicoXml").hidden=false;
+                if(nicoBlocked!==extra.id && fallbackTab && !fallbackTab.closed){try{fallbackTab.location.replace(el("nicoApi").href);openedFallback=true;}catch{}}
                 el("status").textContent=nicoBlocked===extra.id?error.message:"自动查询失败："+error.message+"。可使用上方 XML 解析。";
-            } finally {el("fetchButton").disabled=false; el("extraPreview").disabled=false;}
+            } finally {if(fallbackTab&&!openedFallback&&!fallbackTab.closed)fallbackTab.close();el("fetchButton").disabled=false; el("extraPreview").disabled=false;}
         } else if (extra.api) {
             const version=requestVersion;
             el("fetchButton").disabled=true;

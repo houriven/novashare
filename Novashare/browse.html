@@ -17,7 +17,7 @@
 <h1 class="browse-title">发现一些<em>有意思的东西。</em></h1>
 <p class="browse-sub">不同的平台，不同的声音，都在这里。</p>
 <label class="browse-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="search" type="search" aria-label="搜索内容" placeholder="搜索标题、作者、简介或标签" autocomplete="off"></label>
-<div class="browse-types" aria-label="内容类型"><button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="video" aria-pressed="false">视频</button><button type="button" data-type="essay" aria-pressed="false">文章</button><button type="button" data-type="original" aria-pressed="false">原创内容</button></div>
+<div class="browse-types" aria-label="内容类型"><button type="button" data-type="all" aria-pressed="true">全部</button><button type="button" data-type="video" aria-pressed="false">视频</button><button type="button" data-type="image" aria-pressed="false">图片</button><button type="button" data-type="essay" aria-pressed="false">文章</button><button type="button" data-type="original" aria-pressed="false">原创内容</button></div>
 <div class="browse-filters"><select id="source" aria-label="平台"><option value="">所有平台</option></select><select id="sort" aria-label="排序"><option value="new">最近收录</option><option value="old">最早收录</option></select></div>
 <p class="browse-count" id="count" aria-live="polite"></p>
 <div class="browse-grid" id="grid"></div>
@@ -54,11 +54,12 @@
     if (!ready) return;
     const words = el('search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const result = rows.filter(v => {
-      if (type !== 'all' && type !== 'video') return false;
+      if (type !== 'all' && (type==='original' ? !(v.kind==='image'&&v.mode==='original') : v.kind!==type)) return false;
       if (el('source').value && v.platform !== el('source').value) return false;
       const hay = [v.title,v.author,v.desc,v.category,v.platform,...v.tags].join(' ').toLowerCase();
       return words.every(w=>hay.includes(w));
     }).sort((a,b)=> (el('sort').value==='old'?1:-1)*((Date.parse(a.at)||0)-(Date.parse(b.at)||0)));
+    grid.classList.toggle('image-masonry',type==='image'||type==='original');
     grid.innerHTML = result.slice(0,limit).map(v=>FL.contentHTML(v,{hitTags:v.tags})).join('');
     [...grid.children].forEach((card,i)=>{
       const meta=card.querySelector('.card-meta');
@@ -68,7 +69,7 @@
     });
     el('count').textContent=`共 ${result.length} 条内容${result.length>limit?' · 已显示 '+limit+' 条':''}`;
     status.hidden=!!result.length;
-    status.textContent=type==='essay'||type==='original'?'此类内容尚未开放，敬请期待。': '没有找到符合条件的内容，试试其他关键词或筛选条件。';
+    status.textContent=type==='essay'?'此类内容尚未开放，敬请期待。': '没有找到符合条件的内容，试试其他关键词或筛选条件。';
     el('more').hidden=result.length<=limit;
   }
   async function load(){
@@ -82,13 +83,14 @@
         all.push(...data);if(data.length<size)break;
       }
       rows=all.map(v=>({...v,kind:'video',category:String(v.category||'其他'),tags:Array.isArray(v.tags)?v.tags.filter(t=>typeof t==='string'):[],at:v.created_at,platform:platform(v)}));
+      try{rows.push(...(await loadCloudImages()).map(v=>({...v,platform:v.source})));}catch(e){console.warn('Image library unavailable',e?.message);}
       options('source',rows.map(v=>v.platform));
       ready=true;limit=24;render();
     } catch(e){console.error('Browse load failed',e);status.textContent='暂时无法读取公共内容库，请检查网络后重试。';el('retry').hidden=false;}
   }
   try {FL.mountNav('browse');FL.bindCards(grid);}catch(e){console.error(e);status.textContent='网站组件未能加载，请刷新页面。';return;}
   const reset=()=>{limit=24;render();};
-  document.querySelectorAll('[data-type]').forEach(btn=>btn.addEventListener('click',()=>{type=btn.dataset.type;document.querySelectorAll('[data-type]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));reset();}));
+  document.querySelectorAll('[data-type]').forEach(btn=>btn.addEventListener('click',()=>{type=btn.dataset.type;el('source').value='';document.querySelectorAll('[data-type]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));reset();}));
   el('search').addEventListener('input',reset);['source','sort'].forEach(id=>el(id).addEventListener('change',reset));
   el('more').addEventListener('click',()=>{limit+=24;render();});el('retry').addEventListener('click',load);
   el('search').value=new URLSearchParams(location.search).get('q')||'';

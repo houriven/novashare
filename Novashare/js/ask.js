@@ -49,6 +49,7 @@
 
   /* 形态提示词 → kind */
   const KIND_HINTS = {
+    image: ["图片", "插画", "摄影", "绘画", "美术"],
     video: ["视频", "片子", "影片", "短片", "看片", "播放", "影像"],
     essay: ["文章", "短文", "帖子", "博客", "读"],
     theory: ["理论", "长文", "深度", "论文", "译介", "研究"]
@@ -116,7 +117,7 @@
   function scoreItem(item, tokens, durCond, kinds) {
     if (kinds && !kinds.has(item.kind)) return { score: -999, matched: [] };
 
-    let score = 0;
+    let score = kinds && kinds.has(item.kind) && tokens.every(t=>Object.values(KIND_HINTS).flat().includes(t)) ? 1 : 0;
     const matched = [];
 
     if (!tokens.length && !durCond) return { score: 0, matched };
@@ -237,10 +238,11 @@
     const total = list.length;
     if (!total) return "";
 
-    const byKind = { video: 0, essay: 0, theory: 0 };
+    const byKind = { video: 0, essay: 0, theory: 0, image: 0 };
     list.forEach((x) => { byKind[x.work.kind] = (byKind[x.work.kind] || 0) + 1; });
 
     const bits = [];
+    if (byKind.image) bits.push(`${byKind.image} 张图片`);
     if (byKind.video) bits.push(`${byKind.video} 个视频`);
     if (byKind.essay) bits.push(`${byKind.essay} 篇文章`);
     if (byKind.theory) bits.push(`${byKind.theory} 篇理论`);
