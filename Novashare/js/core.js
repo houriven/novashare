@@ -429,6 +429,8 @@
     theory: "read.html"
   };
 
+  function isOriginal(item) { return item.kind === "video" ? !!item.original_owner_id : (item.kind === "image" || item.article === true) && item.mode === "original"; }
+
   function contentHTML(item, opts) {
     opts = opts || {};
     if(item.article) {const href="article.html?id="+encodeURIComponent(item.id);const thumb=item.thumb?`<img src="${esc(item.thumb)}" alt="${esc(item.title)}" loading="lazy" referrerpolicy="no-referrer">`:`<span class="image-link-placeholder">${item.mode==='original'?'原创文章':'文章分享'}</span>`;return `<article class="work-card" data-kind="essay" data-id="${esc(item.id)}" data-href="${esc(href)}" tabindex="0" role="link" aria-label="${esc(item.title)}"><div class="card-thumb">${thumb}</div><div class="card-body"><h3 class="card-title">${esc(item.title)}</h3><p class="card-meta">${esc(item.author)} · ${esc(item.source)}</p><p class="card-desc">${esc(item.desc)}</p></div></article>`;}
@@ -454,7 +456,7 @@
       corner = `<span class="card-duration">${esc(fmtReadMin(item.readMin))}</span>`;
     }
 
-    const badge = `<span class="card-kind kind-${esc(item.kind)}">${kindIcon(item.kind)}${k.label}</span>`;
+    const badge = `<span class="card-kind kind-${esc(item.kind)}">${kindIcon(item.kind)}${isOriginal(item) ? "原创视频" : k.label}</span>`;
 
     return `
       <article class="work-card" data-id="${esc(item.id)}" data-kind="${esc(item.kind)}"
@@ -603,7 +605,7 @@
     toast,
     mountNav, bindCards, qs, paragraphs,
     kindIcon, topicLabel,
-    contentHTML, threadHTML,
+    contentHTML, threadHTML, isOriginal,
     getContent: getContentSync,
     getThread: getThreadSync,
     allContent: allContentSync,

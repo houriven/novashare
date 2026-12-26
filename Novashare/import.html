@@ -196,6 +196,8 @@ async function initAuth() {
     } catch (error) { el("authStatus").textContent = "连接失败：" + error.message; }
 }
 initAuth();
+const prefill = new URLSearchParams(location.search).get("url");
+if (prefill) el("url").value = prefill;
 
 function youtubeId(value) {
     try {

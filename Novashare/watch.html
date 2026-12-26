@@ -133,7 +133,7 @@ player.textContent = "";
 
 if (item) {
     document.getElementById("videoTitle").textContent = item.title;
-    document.getElementById("videoAuthor").textContent = item.author + (item.source ? " · " + item.source : "");
+    document.getElementById("videoAuthor").textContent = item.author + (item.source ? " · " + item.source : "") + (item.original_owner_id ? " · 原创（作者声明，已审核）" : "");
     document.getElementById("videoDesc").textContent = item.desc;
 
     const yt = youtubeId(item.src);
