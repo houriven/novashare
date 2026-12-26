@@ -88,7 +88,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 <input id="url" placeholder="输入视频完整链接或 BV 号">
 
 <button id="fetchButton" onclick="openAPI()">获取视频信息</button>
-<p>YouTube 自动获取，B站 JSON 导入，Niconico 与抖音支持嵌入。请收录允许嵌入的内容。</p>
+<p>YouTube 自动获取，B站 JSON 导入，Niconico 与抖音自动查询（需部署后台）。请收录允许嵌入的内容。</p>
 
 <section id="manualPanel" hidden>
 <h3>2. 粘贴 B站 JSON 数据</h3>
@@ -105,7 +105,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 <h3 id="extraHeading">2. 视频资料</h3>
 <p><a id="extraOriginal" target="_blank" rel="noopener noreferrer">打开原视频</a> · <a id="extraApi" target="_blank" rel="noopener noreferrer" hidden>打开抖音官方 JSON</a></p>
 <div id="douyinJson" hidden><p>可复制官方接口 JSON，自动填写标题；接口不提供作者或封面。</p><textarea id="extraJson" placeholder="粘贴官方 JSON（可选）"></textarea><button type="button" id="extraRead">解析抖音资料</button></div>
-<input id="extraTitle" placeholder="原始标题（必填）"><input id="extraAuthor" placeholder="原作者（抖音选填）">
+<input id="extraTitle" placeholder="原始标题（必填）"><input id="extraAuthor" placeholder="原作者（选填）">
 <input id="extraCover" type="url" placeholder="有权使用的 HTTPS 封面链接（选填）">
 <input id="extraDuration" type="number" min="0" max="2147483647" placeholder="时长（秒，选填）"><input id="extraViews" type="number" min="0" max="2147483647" placeholder="原平台播放量（选填）"><input id="extraYear" type="number" min="1900" max="2100" placeholder="发布年份（选填）">
 <button type="button" id="extraPreview">预览视频资料</button>
@@ -186,6 +186,7 @@ el("logoutButton").addEventListener("click", async () => {
 let videoData = null;
 let saving = false;
 let requestVersion = 0;
+let nicoBlocked = null;
 async function initAuth() {
     try {
         const {data, error} = await db.auth.getSession();
@@ -225,7 +226,27 @@ async function openAPI() {
         el("extraPanel").hidden=false; el("extraHeading").textContent="2. "+extra.source+" 视频资料";
         el("extraOriginal").href=extra.src; el("extraApi").hidden=!extra.api; el("douyinJson").hidden=true; el("extraApi").hidden=true;
         if(extra.api) el("extraApi").href=extra.api;
-        if (extra.api) {
+        el("extraAuthor").placeholder=extra.source==="Niconico"?"原作者（必填，自动获取后可编辑）":"原作者（选填）";
+        if (extra.source === "Niconico") {
+            const version=requestVersion;
+            nicoBlocked=null;
+            el("fetchButton").disabled=true;
+            el("extraPreview").disabled=true;
+            el("status").textContent="正在获取 Niconico 视频资料…";
+            try {
+                const {data,error}=await db.functions.invoke("niconico-info",{body:{videoId:extra.id}});
+                if(version!==requestVersion || !session) return;
+                if(error) throw error;
+                if(data?.id!==extra.id || typeof data.xml!=="string") throw new Error("资料不完整");
+                const info=parseNicoXml(data.xml,extra.id);
+                if(info.blocked){nicoBlocked=extra.id; throw new Error(info.message);}
+                for(const [id,value] of Object.entries({extraTitle:info.title,extraAuthor:info.author,extraCover:info.cover,extraDuration:info.duration,extraViews:info.views,extraYear:info.year})) el(id).value=value;
+                el("status").textContent="Niconico 资料已获取，请检查后点击预览；缺少的资料可补充。";
+            } catch(error) {
+                if(version!==requestVersion || !session) return;
+                el("status").textContent=nicoBlocked===extra.id?error.message:"自动查询失败，可在确认原视频允许嵌入后手动填写。请检查 niconico-info 后台。";
+            } finally {el("fetchButton").disabled=false; el("extraPreview").disabled=false;}
+        } else if (extra.api) {
             const version=requestVersion;
             el("fetchButton").disabled=true;
             el("status").textContent="正在自动获取抖音资料…";
@@ -311,6 +332,25 @@ function biliId(value) {
     }
     return null;
 }
+function parseNicoXml(xml,id) {
+    if(xml.length>500000 || /<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error("无效 XML");
+    const doc=new DOMParser().parseFromString(xml,"application/xml");
+    const root=doc.documentElement;
+    if(doc.querySelector("parsererror") || root.localName!=="nicovideo_thumb_response") throw new Error("无效 XML");
+    if(root.getAttribute("status")!=="ok") return {blocked:true,message:"Niconico 未返回公开视频资料，暂不收录。"};
+    const thumb=root.querySelector("thumb");
+    const get=name=>thumb?.querySelector(name)?.textContent?.trim()||"";
+    if(get("video_id")!==id) throw new Error("视频 ID 不一致");
+    if(get("embeddable")!=="1") return {blocked:true,message:"未确认允许外部嵌入，暂不收录该视频。"};
+    const title=get("title"); if(!title) throw new Error("缺少标题");
+    let cover="";
+    try {const u=new URL(get("thumbnail_url").replace(/^http:/i,"https:")); if(u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&/(^|\.)((nimg|nicovideo)\.jp|smilevideo\.jp)$/i.test(u.hostname)) cover=u.href;} catch {}
+    const number=v=>/^\d+$/.test(v)&&Number.isSafeInteger(Number(v))&&Number(v)<=2147483647?Number(v):"";
+    const time=get("length").split(":");
+    const duration=time.length>=2&&time.length<=3&&time.every(x=>/^\d+$/.test(x))?number(String(time.reduce((a,b)=>a*60+Number(b),0))):"";
+    const year=get("first_retrieve").match(/^(\d{4})-/)?.[1]||"";
+    return {title,author:get("user_nickname")||get("ch_name"),cover,duration,views:number(get("view_counter")),year};
+}
 function validCount(value) {
     if (value == null || String(value).trim() === "") return 0;
     const n = Number(value);
@@ -375,6 +415,7 @@ el("extraRead").addEventListener("click",()=>{
 el("extraPreview").addEventListener("click",()=>{
   try {
     const extra=NovaPlatforms.parse(el("url").value), title=el("extraTitle").value.trim(), author=el("extraAuthor").value.trim();
+    if(extra?.source==="Niconico"&&nicoBlocked===extra.id) throw new Error("该视频未确认允许嵌入，不能收录");
     if(!extra||!title||(extra.source!=="抖音"&&!author)) throw new Error("请填写标题；Niconico 还需填写作者");
     const count=id=>{const v=el(id).value.trim(); if(v&&!/^\d+$/.test(v))throw new Error("数字字段必须为非负整数"); if(Number(v)>2147483647)throw new Error("数字超出数据库范围"); return Number(v||0);};
     const year=count("extraYear"); if(year&&(year<1900||year>2100))throw new Error("年份无效");
