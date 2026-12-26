@@ -11,7 +11,8 @@
       if (m) return {source:"Niconico", id:m[1], src:"https://www.nicovideo.jp/watch/"+m[1], embed:"https://embed.nicovideo.jp/watch/"+m[1]};
       if (["www.douyin.com", "douyin.com"].includes(h)) {
         m = /^\/video\/(\d{10,25})\/?$/.exec(path);
-        if (m) return {source:"抖音", id:m[1], src:"https://www.douyin.com/video/"+m[1], embed:"https://open.douyin.com/player/video?vid="+m[1]+"&autoplay=0", api:"https://open.douyin.com/api/douyin/v1/video/get_iframe_by_video?video_id="+m[1]};
+        const id = m?.[1] || u.searchParams.get("modal_id");
+        if (/^\d{10,25}$/.test(id || "")) return {source:"抖音", id:id, src:"https://www.douyin.com/video/"+id, embed:"https://open.douyin.com/player/video?vid="+id+"&autoplay=0", api:"https://open.douyin.com/api/douyin/v1/video/get_iframe_by_video?video_id="+id};
       }
     } catch {}
     return null;

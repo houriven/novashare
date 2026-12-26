@@ -105,7 +105,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 <h3 id="extraHeading">2. 视频资料</h3>
 <p><a id="extraOriginal" target="_blank" rel="noopener noreferrer">打开原视频</a> · <a id="extraApi" target="_blank" rel="noopener noreferrer" hidden>打开抖音官方 JSON</a></p>
 <div id="douyinJson" hidden><p>可复制官方接口 JSON，自动填写标题；接口不提供作者或封面。</p><textarea id="extraJson" placeholder="粘贴官方 JSON（可选）"></textarea><button type="button" id="extraRead">解析抖音资料</button></div>
-<input id="extraTitle" placeholder="原始标题（必填）"><input id="extraAuthor" placeholder="原作者（必填）">
+<input id="extraTitle" placeholder="原始标题（必填）"><input id="extraAuthor" placeholder="原作者（抖音选填）">
 <input id="extraCover" type="url" placeholder="有权使用的 HTTPS 封面链接（选填）">
 <input id="extraDuration" type="number" min="0" max="2147483647" placeholder="时长（秒，选填）"><input id="extraViews" type="number" min="0" max="2147483647" placeholder="原平台播放量（选填）"><input id="extraYear" type="number" min="1900" max="2100" placeholder="发布年份（选填）">
 <button type="button" id="extraPreview">预览视频资料</button>
@@ -223,9 +223,25 @@ async function openAPI() {
     if (extra) {
         requestVersion++; videoData=null; el("preview").hidden=true; el("manualPanel").hidden=true;
         el("extraPanel").hidden=false; el("extraHeading").textContent="2. "+extra.source+" 视频资料";
-        el("extraOriginal").href=extra.src; el("extraApi").hidden=!extra.api; el("douyinJson").hidden=!extra.api;
+        el("extraOriginal").href=extra.src; el("extraApi").hidden=!extra.api; el("douyinJson").hidden=true; el("extraApi").hidden=true;
         if(extra.api) el("extraApi").href=extra.api;
-        el("status").textContent=extra.api?"可打开官方 JSON 获取标题，再补充作者及封面。":"请在原视频分享菜单确认允许外部播放器，再填写资料。";
+        if (extra.api) {
+            const version=requestVersion;
+            el("fetchButton").disabled=true;
+            el("status").textContent="正在自动获取抖音资料…";
+            try {
+                const {data,error}=await db.functions.invoke("douyin-info",{body:{videoId:extra.id}});
+                if(version!==requestVersion || !session) return;
+                if(error) throw error;
+                if(data?.id!==extra.id || typeof data.title!=="string" || !data.title.trim()) throw new Error("资料不完整");
+                el("extraTitle").value=data.title;
+                el("status").textContent="标题已自动获取。作者、封面等资料可选填；点击预览后保存。";
+            } catch(error) {
+                if(version!==requestVersion || !session) return;
+                el("extraApi").hidden=false; el("douyinJson").hidden=false;
+                el("status").textContent="自动查询失败，可手动填写或使用官方 JSON 备用方式。请确认后台已部署且视频允许嵌入。";
+            } finally {el("fetchButton").disabled=false;}
+        } else el("status").textContent="请在原视频分享菜单确认允许外部播放器，再填写资料。";
         return;
     }
     const yt = youtubeId(el("url").value);
@@ -359,11 +375,11 @@ el("extraRead").addEventListener("click",()=>{
 el("extraPreview").addEventListener("click",()=>{
   try {
     const extra=NovaPlatforms.parse(el("url").value), title=el("extraTitle").value.trim(), author=el("extraAuthor").value.trim();
-    if(!extra||!title||!author) throw new Error("请填写标题和作者");
+    if(!extra||!title||(extra.source!=="抖音"&&!author)) throw new Error("请填写标题；Niconico 还需填写作者");
     const count=id=>{const v=el(id).value.trim(); if(v&&!/^\d+$/.test(v))throw new Error("数字字段必须为非负整数"); if(Number(v)>2147483647)throw new Error("数字超出数据库范围"); return Number(v||0);};
     const year=count("extraYear"); if(year&&(year<1900||year>2100))throw new Error("年份无效");
     let thumb=el("extraCover").value.trim(); if(thumb){const u=new URL(thumb);if(u.protocol!=="https:"||u.username||u.password||u.port)throw new Error("封面须为 HTTPS 图片链接");thumb=u.href;}
-    videoData={kind:"video",title,author,thumb,desc:"",duration:count("extraDuration"),views:count("extraViews"),year:year||null,category:"游戏",tags:[extra.source,"视频"],source:extra.source,src:extra.src};
+    videoData={kind:"video",title,author:author||"作者未提供",thumb,desc:"",duration:count("extraDuration"),views:count("extraViews"),year:year||null,category:"游戏",tags:[extra.source,"视频"],source:extra.source,src:extra.src};
     renderPreview();
   }catch(e){videoData=null;el("preview").hidden=true;el("status").textContent=e.message;}
 });
