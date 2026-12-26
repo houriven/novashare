@@ -17,6 +17,9 @@ async function loadCloudVideos() {
         throw error;
     }
 
+    const hosted=(data||[]).filter(v=>v.src==='novashare-upload:'+v.id);
+    try{for(let i=0;i<hosted.length;i+=50){const {data:urls,error:coverError}=await db.storage.from('novashare-video-covers').createSignedUrls(hosted.slice(i,i+50).map(v=>v.id+'/cover.jpg'),300);if(!coverError){const lookup=new Map((urls||[]).map(x=>[x.path,x.signedUrl]));for(const v of hosted.slice(i,i+50))v.thumb=lookup.get(v.id+'/cover.jpg')||'';}}
+    }catch(err){console.warn('Hosted cover unavailable',err.message);}
     return data;
 }
 

@@ -140,7 +140,12 @@ if (item) {
     const bv = (item.src || "").match(/BV[a-zA-Z0-9]{10}/);
     const extra = NovaPlatforms.parse(item.src);
 
-    if (yt) {
+    if (item.src === 'novashare-upload:'+item.id) {
+        const video=document.createElement('video');video.controls=true;video.preload='none';video.playsInline=true;if(item.thumb)video.poster=item.thumb;
+        const button=document.createElement('button');button.type='button';button.textContent='加载原创视频';
+        button.onclick=async()=>{button.disabled=true;try{const {data,error}=await db.storage.from('novashare-video-files').createSignedUrl(item.id+'/video.mp4',1800);if(error)throw error;video.src=data.signedUrl;player.replaceChildren(video);void recordHistory(item);}catch(err){button.disabled=false;button.textContent='视频暂不可用，点击重试';}};
+        player.append(button);
+    } else if (yt) {
         const frame = document.createElement("iframe");
         frame.src = "https://www.youtube-nocookie.com/embed/" + yt;
         frame.title = item.title || "YouTube video";
