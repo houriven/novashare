@@ -437,7 +437,7 @@
     if(item.kind==="image") {
       const href="image.html?id="+encodeURIComponent(item.id);
       const thumb=item.thumb ? `<img src="${esc(item.thumb)}" alt="${esc(item.title)}" loading="lazy" referrerpolicy="no-referrer">` : `<span class="image-link-placeholder">图片作品 · 查看来源</span>`;
-      return `<article class="work-card image-card" data-kind="image" data-id="${esc(item.id)}" data-href="${esc(href)}" tabindex="0" role="link" aria-label="${esc(item.title)}"><div class="card-thumb image-thumb">${thumb}</div><div class="card-body"><h3 class="card-title">${esc(item.title)}</h3></div></article>`;
+      return `<article class="work-card image-card" data-kind="image" data-id="${esc(item.id)}" data-href="${esc(href)}" tabindex="0" role="link" aria-label="${esc(item.title)}"><div class="card-thumb image-thumb">${thumb}<span class="card-kind image-preview-label">图片预览</span></div></article>`;
     }
     const [a, b] = item.palette || ["rgba(212,73,42,.45)", "rgba(28,78,70,.45)"];
     const k = KINDS[item.kind] || KINDS.essay;

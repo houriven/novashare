@@ -663,3 +663,12 @@ ul { padding: 0; list-style: none; }
 
 /* Creator identity and reactions */
 .social-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:12px 0}.social-row:empty{display:none}.social-author{display:inline-flex;align-items:center;gap:10px;font-weight:600;text-decoration:none;color:var(--ink)}.social-avatar,.profile-avatar{overflow:hidden}.social-avatar{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--accent);color:white;font-size:18px;flex:none}.social-avatar img,.profile-avatar img{width:100%;height:100%;object-fit:cover}.social-muted{color:var(--ink-3);font-size:13px}.social-button,.image-page .social-button{border:1px solid var(--line-2);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;padding:8px 14px;cursor:pointer}.social-button[aria-pressed=true],.image-page .social-button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}.social-button:disabled{opacity:.6}.creator-works{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.creator-works .work-card{min-width:0}.creator-works .card-desc{display:none}.image-masonry .image-card .card-body{padding:8px 12px}.image-masonry .image-card .card-title{font-size:14px}@media(max-width:600px){.creator-works{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Image previews: preserve the artwork’s natural aspect ratio in every listing. */
+.work-card.image-card{align-self:start;min-width:0}
+.work-card.image-card .card-thumb.image-thumb{aspect-ratio:auto;display:block;min-height:0;height:auto;background:var(--surface)}
+.work-card.image-card .image-thumb img{display:block;width:100%;height:auto;object-fit:contain;transform:none!important}
+.work-card.image-card .image-thumb img[hidden]{display:none!important}
+.work-card.image-card .image-preview-label{z-index:1;color:var(--accent);pointer-events:none}
+.work-card.image-card .image-link-placeholder{display:block;min-height:70px;padding-top:40px}
+.browse-grid.image-masonry .image-card{display:inline-block;vertical-align:top}
