@@ -59,7 +59,7 @@
     const result = rows.filter(v => {
       if (type !== 'all' && v.kind!==type) return false;
       if(socialView==='following'&&(!FL.isOriginal(v)||!followed.has(v.kind==='video'?v.original_owner_id:v.user_id)))return false;
-      if(['saved','liked'].includes(socialView)&&!reactions.has(rowKind(v)+':'+v.id))return false;
+      if(['saved','liked'].includes(socialView)&&(!FL.isOriginal(v)||!reactions.has(rowKind(v)+':'+v.id)))return false;
       if (el('originalOnly').checked && !FL.isOriginal(v)) return false;
       if (el('source').value && v.platform !== el('source').value) return false;
       const hay = [v.title,v.author,v.desc,v.category,v.platform,...v.tags].join(' ').toLowerCase();
