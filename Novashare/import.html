@@ -14,7 +14,7 @@
     padding: 110px 24px 40px !important;
 }
 
-input, textarea {
+input:not([type="checkbox"]), textarea {
     width: 100%;
     padding: 15px;
     margin: 15px 0;
@@ -39,6 +39,10 @@ button {
     margin: 8px 0;
 }
 
+#shareText { height: 100px; }
+#manualPanel { margin-top: 24px; }
+#manualPanel label { display: block; }
+#rightsConfirmed { width: auto; margin: 8px 6px 8px 0; }
 #cover {
     width: 100%;
     max-width: 400px;
@@ -84,9 +88,19 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 <input id="url" placeholder="输入 B站 / YouTube 视频链接或 BV 号">
 
 <button id="fetchButton" onclick="openAPI()">获取视频信息</button>
-<p>支持 YouTube 普通视频、Shorts 和 youtu.be 链接。请收录允许嵌入的内容。</p>
+<p>YouTube 支持自动获取。B站支持 BV 号、完整视频链接及分享文字识别。请收录允许嵌入的内容。</p>
 
-<section id="manualPanel"><h3>2. 手动填写 B站资料</h3><p>请从原视频分享页面确认允许分享，并仅填写有权使用的资料。</p><input id="manualTitle" placeholder="原始标题"><input id="manualAuthor" placeholder="原作者"><button onclick="parseVideo()">预览 B站链接</button></section>
+<section id="manualPanel" hidden>
+<h3>2. B站资料</h3>
+<p>在B站打开原视频，复制分享文字（如果包含标题和作者），粘贴到下面即可自动填入可识别的信息。只有链接时仍需补充标题和作者。</p>
+<a id="biliOriginal" href="https://www.bilibili.com/" target="_blank" rel="noopener noreferrer">打开原视频</a>
+<label for="shareText">分享文字（可选）</label><textarea id="shareText" placeholder="例如：【视频标题-哔哩哔哩】 https://www.bilibili.com/video/BV…"></textarea>
+<button type="button" id="readShare">识别分享文字</button>
+<label for="manualTitle">原始标题</label><input id="manualTitle" placeholder="原始标题">
+<label for="manualAuthor">原作者</label><input id="manualAuthor" placeholder="原作者">
+<label for="manualDuration">时长（秒，可选）</label><input id="manualDuration" type="number" min="0" max="2147483647" step="1" placeholder="例如 120">
+<button type="button" onclick="parseVideo()">预览并继续</button>
+</section>
 
 <p id="status"></p>
 
@@ -102,7 +116,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 
 <p id="desc"></p>
 <label for="summary">简介 / 原创摘要（可选）</label>
-<textarea id="summary" placeholder="检查原始简介，或填写有权使用的简介 / 自己的摘要"></textarea>
+<textarea id="summary" placeholder="填写自己的推荐理由或有权使用的摘要"></textarea>
 
 <input id="category" value="游戏" placeholder="视频分类">
 
@@ -217,14 +231,15 @@ async function openAPI() {
             if (data.status?.embeddable !== true || data.status?.privacyStatus !== "public") throw new Error("该视频并非允许嵌入的公开视频");
             const cover = new URL(info.thumbnails?.maxres?.url || info.thumbnails?.standard?.url || info.thumbnails?.high?.url || info.thumbnails?.medium?.url || info.thumbnails?.default?.url || "https://i.ytimg.com/vi/" + yt + "/hqdefault.jpg");
             if (cover.protocol !== "https:" || !["i.ytimg.com", "img.youtube.com"].includes(cover.hostname) || !cover.pathname.split("/").includes(yt)) throw new Error("YouTube 封面地址无效");
-            const tags = Array.isArray(info.tags) ? info.tags.filter(t => typeof t === "string") : [];
+            
             videoData = {
                 kind: "video", title: info.title, author: info.channelTitle,
                 desc: "",
                 thumb: cover.href, duration: durationSeconds(data.contentDetails?.duration),
                 year: new Date(info.publishedAt).getUTCFullYear() || null,
                 category: "游戏", tags: ["YouTube", "视频"], views: 0,
-                source: "YouTube", src: "https://www.youtube.com/watch?v=" + yt
+                source: "YouTube", src: "https://www.youtube.com/watch?v=" + yt,
+                api_refreshed_at: new Date().toISOString(), api_available: true
             };
             renderPreview();
             el("status").textContent = "获取成功！请检查简介、分类和标签后保存。";
@@ -235,23 +250,57 @@ async function openAPI() {
         }
         return;
     }
-    el("manualPanel").hidden = false;
-    const input = document.getElementById("url").value;
-    const bv = input.match(/BV[a-zA-Z0-9]{10}/);
-
+    const bv = biliId(el("url").value);
     if (!bv) {
-        alert("请输入有效的 B站 BV 号或 YouTube 视频链接");
+        el("manualPanel").hidden = true;
+        el("status").textContent = "请输入有效的B站 BV 号或 YouTube 链接。短链接请先打开，再复制完整视频地址。";
         return;
     }
-
-    el("status").textContent = "请手动填写 B站标题和作者，再预览。";
+    el("manualPanel").hidden = false;
+    el("biliOriginal").href = "https://www.bilibili.com/video/" + bv + "/";
+    if (el("url").value.includes("【")) el("shareText").value = el("url").value;
+    readShare();
+    el("status").textContent = "已识别 BV 号。请检查标题和作者，再预览。";
 }
+function biliId(value) {
+    const text = String(value || "").trim();
+    if (/^BV[A-Za-z0-9]{10}$/.test(text)) return text;
+    const links = text.match(/https?:\/\/[^\s【】<>"，。]+/g) || [];
+    for (const link of links) {
+        try {
+            const u = new URL(link);
+            if (!["www.bilibili.com", "bilibili.com", "m.bilibili.com"].includes(u.hostname)) continue;
+            const m = /^\/video\/(BV[A-Za-z0-9]{10})(?:\/|$)/.exec(u.pathname);
+            if (m) return m[1];
+        } catch {}
+    }
+    return null;
+}
+function readShare() {
+    const text = el("shareText").value.trim();
+    if (!text) return;
+    const sharedId = biliId(text), currentId = biliId(el("url").value);
+    if (sharedId && currentId && sharedId !== currentId) {
+        el("status").textContent = "分享文字与当前视频链接不一致，请核对。";
+        return;
+    }
+    const match = /【([^】]+)】/.exec(text);
+    const explicitTitle = /^(?:标题|视频标题)[:：]\s*(.+)$/m.exec(text);
+    const explicitAuthor = /^(?:UP主|作者|原作者)[:：]\s*(.+)$/im.exec(text);
+    const title = (explicitTitle?.[1] || match?.[1] || "").replace(/\s*[-—|｜]\s*哔哩哔哩\s*$/, "").trim();
+    if (title) el("manualTitle").value = title;
+    if (explicitAuthor) el("manualAuthor").value = explicitAuthor[1].trim();
+    el("status").textContent = title || explicitAuthor ? "已识别分享文字，请核对并补全缺失资料。" : "分享文字未包含可识别的标题或作者，请补充。";
+}
+el("readShare").addEventListener("click", readShare);
 function parseVideo() {
     videoData = null; el("preview").hidden = true;
-    const bv = el("url").value.match(/BV[a-zA-Z0-9]{10}/);
+    const bv = biliId(el("url").value);
     const title = el("manualTitle").value.trim(), author = el("manualAuthor").value.trim();
+    const duration = Number(el("manualDuration").value || 0);
     if (!bv || !title || !author) { el("status").textContent = "请填写有效 BV 号、标题和作者。"; return; }
-    videoData = {kind:"video",title,author,desc:"",thumb:"",duration:0,year:null,category:"游戏",tags:["B站","视频"],views:0,source:"Bilibili",src:"https://www.bilibili.com/video/"+bv[0]+"/"};
+    if (!Number.isInteger(duration) || duration < 0 || duration > 2147483647) { el("status").textContent = "时长须为有效的非负整数秒。"; return; }
+    videoData = {kind:"video",title,author,desc:"",thumb:"",duration,year:null,category:"游戏",tags:["B站","视频"],views:0,source:"Bilibili",src:"https://www.bilibili.com/video/"+bv+"/"};
     renderPreview();
 }
 
@@ -270,7 +319,11 @@ function renderPreview() {
 }
 el("url").addEventListener("input", () => {
     requestVersion++;
-    el("manualPanel").hidden = !!youtubeId(el("url").value);
+    el("manualPanel").hidden = true;
+    el("shareText").value = "";
+    el("manualTitle").value = "";
+    el("manualAuthor").value = "";
+    el("manualDuration").value = "";
     el("status").textContent = "";
     videoData = null;
     el("preview").hidden = true;
