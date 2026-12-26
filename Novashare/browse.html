@@ -54,7 +54,7 @@
     if (!ready) return;
     const words = el('search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const result = rows.filter(v => {
-      if (type !== 'all' && (type==='original' ? !(v.kind==='image'&&v.mode==='original') : v.kind!==type)) return false;
+      if (type !== 'all' && (type==='original' ? !((v.kind==='image'||v.article)&&v.mode==='original') : v.kind!==type)) return false;
       if (el('source').value && v.platform !== el('source').value) return false;
       const hay = [v.title,v.author,v.desc,v.category,v.platform,...v.tags].join(' ').toLowerCase();
       return words.every(w=>hay.includes(w));
@@ -69,7 +69,7 @@
     });
     el('count').textContent=`共 ${result.length} 条内容${result.length>limit?' · 已显示 '+limit+' 条':''}`;
     status.hidden=!!result.length;
-    status.textContent=type==='essay'?'此类内容尚未开放，敬请期待。': '没有找到符合条件的内容，试试其他关键词或筛选条件。';
+    status.textContent='没有找到符合条件的内容，试试其他关键词或筛选条件。';
     el('more').hidden=result.length<=limit;
   }
   async function load(){
@@ -84,6 +84,7 @@
       }
       rows=all.map(v=>({...v,kind:'video',category:String(v.category||'其他'),tags:Array.isArray(v.tags)?v.tags.filter(t=>typeof t==='string'):[],at:v.created_at,platform:platform(v)}));
       try{rows.push(...(await loadCloudImages()).map(v=>({...v,platform:v.source})));}catch(e){console.warn('Image library unavailable',e?.message);}
+      try{rows.push(...(await loadCloudArticles()).map(v=>({...v,platform:v.source})));}catch(e){console.warn('Article library unavailable',e?.message);}
       options('source',rows.map(v=>v.platform));
       ready=true;limit=24;render();
     } catch(e){console.error('Browse load failed',e);status.textContent='暂时无法读取公共内容库，请检查网络后重试。';el('retry').hidden=false;}

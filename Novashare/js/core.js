@@ -136,8 +136,10 @@
   // Cloud records take priority over older local copies of the same video.
   let cloudVideos = [];
   let cloudImages = [];
+  let cloudArticles = [];
   let cloudLoad = null;
   function contentKey(item) {
+    if(item.article) return "article:"+item.id;
     if(item.kind === "image") return "image:" + item.id;
     const bv = String(item.src || "").match(/BV[a-zA-Z0-9]{10}/);
     return bv ? "bilibili:" + bv[0] : (item.src ? item.kind + ":" + item.src : "id:" + item.id);
@@ -150,6 +152,7 @@
           const rows = await loadCloudVideos();
           cloudVideos = rows.map(row => ({ ...row, kind: "video", category: row.category || "其他", tags: Array.isArray(row.tags) ? row.tags : [], at: row.created_at }));
           if(typeof loadCloudImages === "function") { try { cloudImages=await loadCloudImages(); } catch(e) { console.warn("Image library unavailable",e?.message);cloudImages=[]; } }
+        if(typeof loadCloudArticles === "function") {try{cloudArticles=await loadCloudArticles();}catch(e){console.warn("Article library unavailable",e?.message);cloudArticles=[];}}
         } finally { cloudLoad = null; }
       })();
     }
@@ -428,6 +431,7 @@
 
   function contentHTML(item, opts) {
     opts = opts || {};
+    if(item.article) {const href="article.html?id="+encodeURIComponent(item.id);const thumb=item.thumb?`<img src="${esc(item.thumb)}" alt="${esc(item.title)}" loading="lazy" referrerpolicy="no-referrer">`:`<span class="image-link-placeholder">${item.mode==='original'?'原创文章':'文章分享'}</span>`;return `<article class="work-card" data-kind="essay" data-id="${esc(item.id)}" data-href="${esc(href)}" tabindex="0" role="link" aria-label="${esc(item.title)}"><div class="card-thumb">${thumb}</div><div class="card-body"><h3 class="card-title">${esc(item.title)}</h3><p class="card-meta">${esc(item.author)} · ${esc(item.source)}</p><p class="card-desc">${esc(item.desc)}</p></div></article>`;}
     if(item.kind==="image") {
       const href="image.html?id="+encodeURIComponent(item.id);
       const thumb=item.thumb ? `<img src="${esc(item.thumb)}" alt="${esc(item.title)}" loading="lazy" referrerpolicy="no-referrer">` : `<span class="image-link-placeholder">图片作品 · 查看来源</span>`;
@@ -487,7 +491,7 @@
     const refItem = t.ref ? getContentSync(t.ref) : null;
 
     const refHTML = refItem ? `
-      <a class="thread-ref" href="${CONTENT_HREF[refItem.kind]}?id=${encodeURIComponent(refItem.id)}">
+      <a class="thread-ref" href="${refItem.article?"article.html":CONTENT_HREF[refItem.kind]}?id=${encodeURIComponent(refItem.id)}">
         ${kindIcon(refItem.kind)}
         <span>${esc(refItem.title)}</span>
       </a>` : "";
@@ -525,7 +529,7 @@
 
   const allContentSync = () => {
     const seen = new Set();
-    return cloudVideos.concat(cloudImages, readJSON(K_CREATED, []), CONTENT).filter(item => {
+    return cloudVideos.concat(cloudImages,cloudArticles, readJSON(K_CREATED, []), CONTENT).filter(item => {
       const key = contentKey(item);
       if (seen.has(key)) return false;
       seen.add(key);
