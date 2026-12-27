@@ -84,7 +84,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 <input id="url" placeholder="输入视频完整链接或 BV 号">
 
 <button id="fetchButton" onclick="openAPI()">获取视频信息</button>
-<p>YouTube 自动获取，B站 JSON 导入，Niconico 与抖音自动查询（需部署后台）。请收录允许嵌入的内容。</p>
+<p>粘贴视频链接即可查询资料。B站预览不可用时，可直接分享原视频链接。请仅分享允许嵌入的内容。</p>
 
 <section id="manualPanel" hidden>
 <h3>2. 粘贴 B站 JSON 数据</h3>
@@ -111,6 +111,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 <div id="preview" hidden>
 
 <img id="cover" alt="视频封面" referrerpolicy="no-referrer">
+<div id="defaultPreview" hidden style="padding:40px 20px;text-align:center;background:#eae5df;border-radius:12px">视频预览 · 封面暂未提供</div>
 <div id="localCoverPanel" hidden><label>补充封面（原平台封面缺失或无法加载时）<input id="localCover" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"></label><p>最大 2 MB；仅上传有权使用且已检查内容的图片。</p><p id="localCoverStatus" role="status"></p></div>
 
 <h2 id="title"></h2>
@@ -177,8 +178,8 @@ let videoData = null;
 let saving = false;
 let localBlob=null,localUrl=null,localSeq=0,localBusy=false;
 function clearLocalCover(){++localSeq;localBusy=false;localBlob=null;if(localUrl)URL.revokeObjectURL(localUrl);localUrl=null;el('localCover').value='';el('localCoverStatus').textContent='';}
-el('cover').addEventListener('error',()=>{if(isAdmin&&videoData&&!localBlob&&!el('preview').hidden)el('localCoverPanel').hidden=false;});
-el('localCover').onchange=async()=>{const f=el('localCover').files[0],n=++localSeq;localBlob=null;localBusy=!!f;if(localUrl)URL.revokeObjectURL(localUrl);localUrl=null;el('cover').hidden=true;try{if(f){const b=await NovaVideoCover.prepare(f);if(n!==localSeq)return;localBlob=b;localUrl=URL.createObjectURL(b);el('cover').src=localUrl;el('cover').hidden=false;el('localCoverStatus').textContent='封面已就绪。';}else el('localCoverStatus').textContent='';}catch(err){if(n===localSeq){el('localCover').value='';el('localCoverStatus').textContent=err.message;}}finally{if(n===localSeq)localBusy=false;}};
+el('cover').addEventListener('error',()=>{el('cover').hidden=true;el('defaultPreview').hidden=false;if(isAdmin&&videoData&&!localBlob&&!el('preview').hidden)el('localCoverPanel').hidden=false;});
+el('localCover').onchange=async()=>{const f=el('localCover').files[0],n=++localSeq;localBlob=null;localBusy=!!f;if(localUrl)URL.revokeObjectURL(localUrl);localUrl=null;el('cover').hidden=true;try{if(f){const b=await NovaVideoCover.prepare(f);if(n!==localSeq)return;localBlob=b;localUrl=URL.createObjectURL(b);el('cover').src=localUrl;el('cover').hidden=false;el('defaultPreview').hidden=true;el('localCoverStatus').textContent='封面已就绪。';}else el('localCoverStatus').textContent='';}catch(err){if(n===localSeq){el('localCover').value='';el('localCoverStatus').textContent=err.message;}}finally{if(n===localSeq)localBusy=false;}};
 async function storeLocalCover(){if(!localBlob)return null;const path=crypto.randomUUID()+'.jpg';const bucket=db.storage.from('novashare-external-covers');const {error}=await bucket.upload(path,localBlob,{contentType:'image/jpeg',upsert:false});if(error)throw error;return {path,url:bucket.getPublicUrl(path).data.publicUrl};}
 async function discardLocalCover(uploaded){if(uploaded){const {error}=await db.storage.from('novashare-external-covers').remove([uploaded.path]);if(error)console.warn('封面清理失败',error.message);}}
 
@@ -318,11 +319,24 @@ async function openAPI() {
         el("status").textContent = "请输入有效的 B站、YouTube、Niconico 或抖音视频链接。抖音短链接请先打开，再复制完整 /video/ 地址。";
         return;
     }
-    el("manualPanel").hidden = false;
-    el("biliOriginal").href = "https://www.bilibili.com/video/" + bv + "/";
-    el("biliApi").href = "https://api.bilibili.com/x/web-interface/view?bvid=" + encodeURIComponent(bv);
-    window.open(el("biliApi").href, "_blank", "noopener,noreferrer");
-    el("status").textContent = "复制接口返回的完整 JSON，然后点击解析视频信息。";
+    if(!session) return;
+    const version=++requestVersion;
+    videoData=null;el("preview").hidden=true;el("manualPanel").hidden=true;
+    el("fetchButton").disabled=true;el("status").textContent="正在获取 B站 视频预览…";
+    const src="https://www.bilibili.com/video/"+bv+"/";
+    try {
+        const {data,error}=await db.functions.invoke("bilibili-info",{body:{videoId:bv}});
+        if(version!==requestVersion||!session)return;
+        if(error){let detail=error.message;try{const body=await error.context.json();detail=body.error||detail;}catch{}throw new Error(detail);}
+        if(data?.id!==bv)throw new Error("视频编号不匹配");
+        if(data.existingId){el("status").textContent="该视频已收录。";const a=document.createElement("a");a.href="watch.html?id="+encodeURIComponent(data.existingId);a.textContent=" 查看视频";el("status").appendChild(a);return;}
+        let thumb="";try{thumb=coverUrl(data.thumb||"");}catch{}
+        videoData={kind:"video",title:data.available&&data.title?data.title:"Bilibili 视频 · "+bv,author:data.author||"",desc:"",thumb,duration:0,year:null,category:"其他",tags:["B站","视频"],views:0,source:"Bilibili",src};
+        renderPreview();
+        el("status").textContent=data.available?"已读取公开网页预览。未提供的资料不作推测。":"原平台预览暂不可用，可直接分享链接（使用默认封面）。";
+    }catch(e){if(version===requestVersion)el("status").textContent="查询失败："+e.message;}
+    finally{el("fetchButton").disabled=false;}
+
 }
 function biliId(value) {
     const text = String(value || "").trim();
@@ -457,9 +471,10 @@ function renderPreview() {
     el("saveStatus").textContent = "";
     clearLocalCover();el("localCoverPanel").hidden=!isAdmin||!!videoData.thumb;
     el("cover").hidden = !videoData.thumb;
+    el("defaultPreview").hidden=!!videoData.thumb;
     if(videoData.thumb) el("cover").src = videoData.thumb; else el("cover").removeAttribute("src");
     el("title").textContent = videoData.title;
-    el("author").textContent = "作者：" + videoData.author + " · " + videoData.source;
+    el("author").textContent = "作者：" + (videoData.author || "暂未提供") + " · " + videoData.source;
     el("duration").textContent = videoData.duration ? "时长：" + Math.floor(videoData.duration / 60) + "分" + videoData.duration % 60 + "秒" : "时长：暂未提供";
     el("duration").textContent += videoData.views > 0 ? " · 原平台播放量：" + videoData.views.toLocaleString("zh-CN") : " · 播放量未提供或为零";
     el("desc").textContent = videoData.desc || "";
