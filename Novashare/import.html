@@ -127,7 +127,8 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 
 <input id="tags" placeholder="视频标签，用逗号分隔">
 
-<label><input type="checkbox" id="rightsConfirmed"> 我已确认该视频允许分享/嵌入，且有权使用所填资料。</label><button id="saveButton" onclick="saveVideo()">保存到公共视频库</button> <button id="repairButton" type="button" onclick="repairMetadata()">更新已收录视频资料</button>
+<label><input type="checkbox" id="rightsConfirmed"> 我已确认该视频允许分享/嵌入，且有权使用所填资料。</label><button id="saveButton" type="button" onclick="saveVideo()">保存到公共视频库</button> <button id="repairButton" type="button" onclick="repairMetadata()">更新已收录视频资料</button>
+<p id="saveStatus" role="status" aria-live="polite" style="margin:12px 0;overflow-wrap:anywhere"></p>
 
 </div>
 
@@ -453,6 +454,7 @@ el("extraPreview").addEventListener("click",()=>{
 for(const id of ["extraTitle","extraAuthor","extraCover","extraDuration","extraViews","extraYear","extraJson"])el(id).addEventListener("input",()=>{videoData=null;el("preview").hidden=true;});
 
 function renderPreview() {
+    el("saveStatus").textContent = "";
     clearLocalCover();el("localCoverPanel").hidden=!isAdmin||!!videoData.thumb;
     el("cover").hidden = !videoData.thumb;
     if(videoData.thumb) el("cover").src = videoData.thumb; else el("cover").removeAttribute("src");
@@ -468,6 +470,7 @@ function renderPreview() {
     el("status").textContent = "解析成功！";
 }
 el("url").addEventListener("input", () => {
+    el("saveStatus").textContent = "";
     requestVersion++;
     el("extraPanel").hidden=true;
     el("nicoXml").hidden=true; el("nicoXmlText").value="";
@@ -500,11 +503,15 @@ async function repairMetadata() {
     finally { saving=false; el("repairButton").disabled=false; el("saveButton").disabled=false; }
 }
 async function saveVideo() {
-    if (!videoData || !session || saving || localBusy) return;
-    if (!el("rightsConfirmed").checked) { el("status").textContent="请先确认分享权限。"; return; }
-    const status = el("status");
+    if (saving) return;
+    const status = el("saveStatus");
+    if (!videoData || !session) { status.textContent="请登录并重新解析视频资料。"; return; }
+    if (localBusy) { status.textContent="封面正在处理中。"; return; }
+    if (!el("rightsConfirmed").checked) { status.textContent="请先确认分享权限。"; return; }
     saving = true;
     el("saveButton").disabled = true;
+    el("repairButton").disabled = true;
+    status.textContent = "正在保存视频…";
     const row = {...videoData,
         category: el("category").value.trim() || "其他",
         desc: el("summary").value.trim(),
@@ -513,9 +520,10 @@ async function saveVideo() {
     let uploaded=null;
     try {
         if(isAdmin){uploaded=await storeLocalCover();if(uploaded)row.thumb=uploaded.url;}
-        const result = isAdmin ? await db.from("videos").insert({...row,shared_by:session.user.id}).select("id").single() : await db.rpc("ns_share_external_video",{p_data:row});
-        const error=result.error, data=isAdmin?result.data:{id:result.data};
+        const result = await db.rpc("ns_share_external_video",{p_data:row});
+        const error=result.error, data={id:result.data};
         if (error) throw error;
+        if (!data.id) throw new Error("投稿接口未返回视频编号，请先检查浏览页，避免重复提交。");
         status.textContent = "已保存到公共视频库！";
         videoData = null;
         el("preview").hidden = true;
@@ -523,12 +531,16 @@ async function saveVideo() {
         link.href = "watch.html?id=" + encodeURIComponent(data.id);
         link.textContent = " 查看刚添加的视频";
         status.appendChild(link);
+        el("status").textContent = "已保存到公共视频库！";
+        el("status").appendChild(link.cloneNode(true));
+        el("status").scrollIntoView({block:"nearest"});
     } catch (error) {
         await discardLocalCover(uploaded);
-        status.textContent = error.code === "23505" ? "这个视频已经在公共视频库中。" : error.code === "42501" ? "没有发布权限，请确认邮箱已验证及数据库迁移已运行。" : "保存失败：" + error.message;
+        status.textContent = error.code === "23505" ? "这个视频已经在公共视频库中。" : error.code === "42501" ? "没有发布权限，请确认邮箱已验证及数据库迁移已运行。" : error.code === "PGRST202" ? "投稿接口不存在，请先运行修复版第19号 SQL。" : "保存失败：" + (error.message || "未知错误");
     } finally {
         saving = false;
         el("saveButton").disabled = false;
+        el("repairButton").disabled = false;
     }
 }
 </script>
