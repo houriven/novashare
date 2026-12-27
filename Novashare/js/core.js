@@ -617,3 +617,19 @@
   };
 
 })(window);
+
+
+// Cloudflare Web Analytics
+(() => {
+    if (location.hostname !== 'yorivue.com') return;
+
+    if (document.querySelector('script[data-cf-beacon]')) return;
+
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+    script.setAttribute('data-cf-beacon', JSON.stringify({
+        token: 'd21b1272f488484a928de9de29b6adf6'
+    }));
+    document.head.appendChild(script);
+})();
