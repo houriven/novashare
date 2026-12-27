@@ -22,7 +22,7 @@
     el('tabs').hidden=change;el('actions').hidden=change;el('modeTitle').hidden=signup||login;
     el('modeTitle').textContent=({forgot:'找回密码',resend:'重新发送验证邮件',recovery:'设置新密码'})[mode]||'';
     field('nickRow','nickname',signup);field('emailRow','email',!change);field('passRow','password',signup||login||change);field('confirmRow','confirmPassword',signup||change);field('consentRow','consent',signup);
-    el('password').autocomplete=signup||change?'new-password':'current-password';el('password').minLength=signup||change?8:0;el('confirmPassword').minLength=8;
+    el('passwordRules').hidden=!(signup||change);el('password').autocomplete=signup||change?'new-password':'current-password';el('password').minLength=signup||change?8:0;el('confirmPassword').minLength=8;
     el('submit').textContent=({login:'登录',signup:'创建账号',forgot:'发送密码重置邮件',resend:'发送验证邮件',recovery:'保存新密码'})[mode];
     document.querySelectorAll('#tabs [data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
     document.querySelector('[data-mode="forgot"]').hidden=!login;document.querySelector('[data-mode="resend"]').hidden=mode==='resend';el('backLogin').hidden=login;
@@ -42,10 +42,11 @@
     if(mode==='signup'&&(!nickname||Array.from(nickname).length>30)){message('请输入1至30字的昵称。');return;}
     if(['signup','recovery'].includes(mode)&&(password.length<8||password!==el('confirmPassword').value)){message('密码至少8位，且两次输入必须一致。');return;}
     if(mode==='signup'&&!el('consent').checked)return;
+    if(['signup','recovery'].includes(mode)&&(!/[A-Za-z]/.test(password)||!/[0-9]/.test(password)||/^(?:password|qwerty|abc123|123456|admin|letmein|welcome|iloveyou)[0-9!@#$%^&*]*$/i.test(password))){message('请使用至少8位、包含英文字母和数字的密码，避免常见弱密码。');return;}
     busy=true;controls();message('正在处理…');const options=key?{captchaToken:token}:{};
     try{
       if(mode==='login'){const r=await db.auth.signInWithPassword({email,password,options});if(r.error)throw r.error;location.replace(destination());return;}
-      if(mode==='signup'){const r=await db.auth.signUp({email,password,options:{...options,emailRedirectTo:callback('confirmed'),data:{nickname}}});if(r.error)throw r.error;if(r.data?.session){location.replace(destination());return;}show('login',false);message('如该邮箱可以注册，验证邮件将发送到你的邮箱。请检查收件箱和垃圾邮件，验证后登录。');}
+      if(mode==='signup'){const check=await db.rpc('nova_check_nickname',{v:nickname});if(check.error)throw check.error;if(check.data!=='ok'){message(check.data==='taken'?'该昵称已被使用，请更换。':'昵称不符合规则，不能使用官方保留名称或不可见字符。');return;}const r=await db.auth.signUp({email,password,options:{...options,emailRedirectTo:callback('confirmed'),data:{nickname}}});if(r.error)throw r.error;if(r.data?.session){location.replace(destination());return;}show('login',false);message('如该邮箱可以注册，验证邮件将发送到你的邮箱。请检查收件箱和垃圾邮件，验证后登录。');}
       else if(mode==='forgot'){const r=await db.auth.resetPasswordForEmail(email,{...options,redirectTo:callback('recovery')});if(r.error)throw r.error;message('如果该邮箱存在对应账号，密码重置邮件将发送到邮箱。');}
       else if(mode==='resend'){const r=await db.auth.resend({type:'signup',email,options:{...options,emailRedirectTo:callback('confirmed')}});if(r.error)throw r.error;message('如果该账号尚待验证，验证邮件将重新发送。');}
       else if(mode==='recovery'){if(!recoverySession)throw Error('No recovery session');const r=await db.auth.updateUser({password});if(r.error)throw r.error;const out=await db.auth.signOut({scope:'local'});if(out.error)throw out.error;location.replace('account.html?mode=reset-done');return;}
