@@ -1,0 +1,10 @@
+YORIVUE 语音大厅 V3（基于 V2 的累积修复）
+1. Supabase SQL Editor：运行 voice-backend/voice-v3.sql（已有 V1/V2 数据库的升级脚本）。
+2. Supabase Edge Functions → voice-room → Code：完整替换为 voice-backend/index.ts 并 Deploy updates。
+3. 将 Novashare 文件夹合并到仓库根目录，覆盖对应4个文件，Commit / Push。若讨论页面之后有新修改，先合并差异。
+4. 刷新语音大厅，测试六个主题及多人连接。
+全站最多6个开放房间，每房8人，每账号同时1房、每天最多创建3房。六种主题可任选，不要求每个主题唯一。
+已有房间保留，不需要删除记录；旧主题仅为兼容历史数据。
+保留 V2 的故障诊断与恢复房间功能。LiveKit 密钥无需修改。
+空闲媒体房间的关闭仍由原有 LiveKit emptyTimeout/departureTimeout 管理；数据库开放房间记录仍按原有过期/关闭机制管理。
+实际 LiveKit 连接及 SQL 执行仍须在线验证。
