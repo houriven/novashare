@@ -9,12 +9,17 @@
   const base = new URL('account.html', location.href);
   const callback = mode => { const u = new URL(base); u.searchParams.set('mode',mode); return u.href; };
   const next = params.get('next') || '';
-  const destination = () => /^(?:create-community|new-thread|thread|community|discuss|profile|browse|index|report|messages|users|share-image|share-video|share-article|contact|watch|image|article)\.html(?:\?[^#]*)?$/.test(next) ? next : 'profile.html';
+  const destination = () => /^(?:create-community|new-thread|thread|community|discuss|profile|browse|index|report|messages|users|share-image|share-video|share-article|contact|watch|image|article)\.html(?:\?[^#]*)?$/.test(next) ? next : 'index.html';
   const key = String(window.NOVA_AUTH_CONFIG?.turnstileSiteKey || '').trim();
   let mode = 'login', busy = false, ready = false, recoverySession = false, recoveryEvent = false, token = '', widget = null;
+  const sentAt = new Map();
+  const verifyMode = () => mode === 'verifySignup' || mode === 'verifyRecovery';
+  const cooldownKey = (email, recovery) => (recovery ? 'recovery:' : 'signup:') + email.trim().toLowerCase();
+  const remaining = () => Math.max(0, Math.ceil(((sentAt.get(cooldownKey(el('email').value, mode==='verifyRecovery')) || 0) + 60000 - Date.now())/1000));
+  const markSent = (email, recovery) => sentAt.set(cooldownKey(email,recovery),Date.now());
   const message = text => {el('status').textContent = text;};
   const needsCaptcha = () => !!key && mode !== 'recovery';
-  const controls = () => {el('submit').disabled = busy || !ready || (mode === 'recovery' && !recoverySession) || (needsCaptcha() && !token); document.querySelectorAll('[data-mode]').forEach(b=>b.disabled=busy);};
+  const controls = () => {el('submit').disabled = busy || !ready || (mode === 'recovery' && !recoverySession) || (needsCaptcha() && !token); document.querySelectorAll('[data-mode]').forEach(b=>b.disabled=busy); const b=el('resendCode'); const seconds=remaining(); b.hidden=!verifyMode(); b.disabled=busy||!ready||seconds>0||(needsCaptcha()&&!token); b.textContent=seconds>0?`${seconds}秒后可重新发送`:'重新发送验证码';};
   function field(row,id,on,required=on){el(row).hidden=!on;el(id).disabled=!on;el(id).required=required;}
   function resetCaptcha(){token='';if(widget!==null && window.turnstile) window.turnstile.reset(widget);controls();}
   function show(nextMode,clear=true){
@@ -25,7 +30,7 @@
     el('passwordRules').hidden=!(signup||change);el('password').autocomplete=signup||change?'new-password':'current-password';el('password').minLength=signup||change?8:0;el('confirmPassword').minLength=8;
     el('submit').textContent=({login:'登录',signup:'创建账号',forgot:'发送密码重置邮件',resend:'发送验证邮件',recovery:'保存新密码',verifySignup:'确认验证码',verifyRecovery:'验证并重置密码'})[mode];
     document.querySelectorAll('#tabs [data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
-    document.querySelector('[data-mode="forgot"]').hidden=!login;document.querySelector('[data-mode="resend"]').hidden=mode==='resend';el('backLogin').hidden=login;
+    document.querySelector('[data-mode="forgot"]').hidden=!login;document.querySelector('[data-mode="resend"]').hidden=mode==='resend'||verifyMode(); document.querySelector('[data-mode="verifySignup"]').hidden=verifyMode(); document.querySelector('[data-mode="verifyRecovery"]').hidden=verifyMode(); el('email').readOnly=false;el('backLogin').hidden=login;
     el('captcha').hidden=!needsCaptcha();el('password').value='';el('confirmPassword').value='';if(clear)message('');resetCaptcha();
   }
   if(key){const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;script.onload=()=>{try{if(typeof window.turnstile?.render!=='function')throw Error('Turnstile unavailable');widget=window.turnstile.render('#captcha',{sitekey:key,callback:t=>{token=t;controls();},'expired-callback':()=>{token='';controls();},'error-callback':()=>{token='';controls();message('安全验证加载失败，请刷新后重试。');}});}catch(e){token='';controls();message('安全验证初始化失败，请刷新后重试。');console.error('Turnstile initialization failed',e);}};script.onerror=()=>message('安全验证加载失败，请刷新后重试。');document.head.append(script);}
@@ -36,6 +41,19 @@
   db.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'&&session){recoveryEvent=true;recoverySession=true;if(recovery){message('请输入新密码。');controls();}}});
   try{FL.mountNav('');}catch(e){console.warn('Navigation unavailable');}
   (async()=>{try{const r=await db.auth.getSession();if(r.error)throw r.error;const session=r.data?.session;ready=true;if(recovery){recoverySession=!callbackError&&!!session&&(recoveryEvent||(fragment.get('type')==='recovery'&&!!fragment.get('access_token')&&session.access_token===fragment.get('access_token')));message(recoverySession?'请输入新密码。':'重置链接无效或已过期，请返回登录页重新申请。');if(!recoverySession){el('actions').hidden=false;el('backLogin').hidden=false;el('backLogin').onclick=()=>location.replace('account.html');}}else if(callbackError){message('邮件链接无效或已过期，请重新发送验证邮件或登录。');}else if(session&&!session.user.is_anonymous){location.replace(destination());return;}else if(params.get('mode')==='confirmed'){message('请登录；如尚未验证，请先查看邮箱。');}}catch{message('无法连接登录服务，请刷新重试。');}controls();})();
+  el('email').addEventListener('input',controls);
+  setInterval(controls,1000);
+  el('resendCode').onclick=async()=>{
+    if(!verifyMode()||el('resendCode').disabled)return;
+    const email=el('email').value.trim(), isRecovery=mode==='verifyRecovery';
+    if(!email||!el('email').checkValidity()){message('请输入有效邮箱。');return;}
+    busy=true;controls();message('正在重新发送…');
+    const options=key?{captchaToken:token}:{};
+    try{
+      const r=isRecovery ? await db.auth.resetPasswordForEmail(email,{...options,redirectTo:callback('recovery')}) : await db.auth.resend({type:'signup',email,options:{...options,emailRedirectTo:callback('confirmed')}});
+      if(r.error)throw r.error;markSent(email,isRecovery);el('otp').value='';message('如该账号符合条件，新的验证码已请求发送，请检查邮箱。');
+    }catch(error){message(safeError(error));}finally{busy=false;resetCaptcha();}
+  };
   el('form').onsubmit=async e=>{
     e.preventDefault();if(busy||!ready||el('submit').disabled)return;
     const email=el('email').value.trim(),password=el('password').value,nickname=el('nickname').value.trim();
@@ -46,9 +64,9 @@
     busy=true;controls();message('正在处理…');const options=key?{captchaToken:token}:{};
     try{
       if(mode==='login'){const r=await db.auth.signInWithPassword({email,password,options});if(r.error)throw r.error;location.replace(destination());return;}
-      if(mode==='signup'){const check=await db.rpc('nova_check_nickname',{v:nickname});if(check.error)throw check.error;if(check.data!=='ok'){message(check.data==='taken'?'该昵称已被使用，请更换。':'昵称不符合规则，不能使用官方保留名称或不可见字符。');return;}const r=await db.auth.signUp({email,password,options:{...options,emailRedirectTo:callback('confirmed'),data:{nickname}}});if(r.error)throw r.error;if(r.data?.session){location.replace(destination());return;}show('verifySignup',false);message('如该邮箱可以注册，验证码将发送至你的邮箱。请输入邮件中的6位数字。');}
-      else if(mode==='forgot'){const r=await db.auth.resetPasswordForEmail(email,{...options,redirectTo:callback('recovery')});if(r.error)throw r.error;show('verifyRecovery',false);message('如果该邮箱存在对应账号，密码重置验证码将发送到邮箱。');}
-      else if(mode==='resend'){const r=await db.auth.resend({type:'signup',email,options:{...options,emailRedirectTo:callback('confirmed')}});if(r.error)throw r.error;show('verifySignup',false);message('如果该账号尚待验证，验证码将重新发送。');}
+      if(mode==='signup'){const check=await db.rpc('nova_check_nickname',{v:nickname});if(check.error)throw check.error;if(check.data!=='ok'){message(check.data==='taken'?'该昵称已被使用，请更换。':'昵称不符合规则，不能使用官方保留名称或不可见字符。');return;}const r=await db.auth.signUp({email,password,options:{...options,emailRedirectTo:callback('confirmed'),data:{nickname}}});if(r.error)throw r.error;if(r.data?.session){location.replace(destination());return;}markSent(email,false);show('verifySignup',false);message('如该邮箱可以注册，验证码将发送至你的邮箱。请输入邮件中的6位数字。');}
+      else if(mode==='forgot'){const r=await db.auth.resetPasswordForEmail(email,{...options,redirectTo:callback('recovery')});if(r.error)throw r.error;markSent(email,true);show('verifyRecovery',false);message('如果该邮箱存在对应账号，密码重置验证码将发送到邮箱。');}
+      else if(mode==='resend'){const r=await db.auth.resend({type:'signup',email,options:{...options,emailRedirectTo:callback('confirmed')}});if(r.error)throw r.error;markSent(email,false);show('verifySignup',false);message('如果该账号尚待验证，验证码将重新发送。');}
       else if(mode==='verifySignup'||mode==='verifyRecovery'){
         const code=el('otp').value.trim(), isRecovery=mode==='verifyRecovery';
         if(!/^\d{6}$/.test(code)){message('请输入6位数字验证码。');return;}
