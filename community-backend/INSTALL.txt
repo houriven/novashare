@@ -1,0 +1,6 @@
+YORIVUE 社区管理升级
+1. 备份数据库并同步 GitHub 当前版本。先在 Supabase SQL Editor 运行 management.sql（事务内执行）。
+2. 在已存在的 create-community Edge Function 完整替换 index.ts 并 Deploy updates。
+3. 将 Novashare 文件夹合并至仓库根目录，Commit / Push。注意不要把 community-backend 上传到公开网站。
+4. 两个账号分别测试：上传头像、编辑帖子、删除自己的帖子、拒绝编辑/删除别人的帖子、社区创建者删除违规帖子、管理员暂停/恢复社区，普通用户不能执行这些操作。测试官方社区删除保护。
+删除为软删除；保留原记录，社区名和创建额度可能仍受原有数据库约束。头像使用独立公开 bucket，仅后端写入，已替换或删除的旧图片暂不清除。举报处理沿用已有流程，未新增举报队列。管理页最多显示200条记录。上线前验证实际 RLS、已有 RPC、数据库 trigger 及 Storage 权限；本地未连接线上数据库。

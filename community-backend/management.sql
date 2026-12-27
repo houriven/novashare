@@ -1,0 +1,45 @@
+begin;
+alter table public.communities add column if not exists management_state text not null default 'active' check(management_state in ('active','paused','deleted'));
+alter table public.threads add column if not exists management_hidden boolean not null default false;
+grant select,insert,update on public.communities to service_role;
+grant select,update on public.threads to service_role;
+grant select on public.novashare_admins to service_role;
+-- Keep visibility checks independent of caller RLS, no recursive policy.
+create or replace function public.yori_community_visible(p_id uuid) returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.communities c where c.id=p_id and c.management_state='active')$$;
+create or replace function public.yori_thread_visible(p_id uuid) returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.threads t where t.id=p_id and not t.management_hidden and public.yori_community_visible(t.community_id))$$;
+revoke all on function public.yori_community_visible(uuid),public.yori_thread_visible(uuid) from public;
+grant execute on function public.yori_community_visible(uuid),public.yori_thread_visible(uuid) to anon,authenticated,service_role;
+alter table public.communities enable row level security;
+alter table public.threads enable row level security;
+alter table public.replies enable row level security;
+drop policy if exists yori_visible_community on public.communities;
+create policy yori_visible_community on public.communities as restrictive for select to anon,authenticated using(management_state='active');
+drop policy if exists yori_visible_thread on public.threads;
+create policy yori_visible_thread on public.threads as restrictive for select to anon,authenticated using(not management_hidden and public.yori_community_visible(community_id));
+drop policy if exists yori_visible_reply on public.replies;
+create policy yori_visible_reply on public.replies as restrictive for select to anon,authenticated using(public.yori_thread_visible(thread_id));
+drop policy if exists yori_active_thread_insert on public.threads;
+create policy yori_active_thread_insert on public.threads as restrictive for insert to authenticated with check(not management_hidden and public.yori_community_visible(community_id));
+drop policy if exists yori_active_reply_insert on public.replies;
+create policy yori_active_reply_insert on public.replies as restrictive for insert to authenticated with check(public.yori_thread_visible(thread_id));
+-- All community/post management writes go through the authenticated Edge Function.
+revoke update,delete on public.communities,public.threads from anon,authenticated;
+-- Prevent client bypass through existing column-level grants or insert values.
+drop policy if exists yori_no_community_update on public.communities;
+create policy yori_no_community_update on public.communities as restrictive for update to anon,authenticated using(false) with check(false);
+drop policy if exists yori_no_thread_update on public.threads;
+create policy yori_no_thread_update on public.threads as restrictive for update to anon,authenticated using(false) with check(false);
+drop policy if exists yori_no_community_insert on public.communities;
+create policy yori_no_community_insert on public.communities as restrictive for insert to anon,authenticated with check(false);
+drop policy if exists yori_no_community_delete on public.communities;
+create policy yori_no_community_delete on public.communities as restrictive for delete to anon,authenticated using(false);
+drop policy if exists yori_no_thread_delete on public.threads;
+create policy yori_no_thread_delete on public.threads as restrictive for delete to anon,authenticated using(false);
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('yorivue-community-avatars','yorivue-community-avatars',true,1048576,array['image/jpeg']) on conflict(id) do nothing;
+drop policy if exists yori_avatar_no_insert on storage.objects;
+create policy yori_avatar_no_insert on storage.objects as restrictive for insert to anon,authenticated with check(bucket_id<>'yorivue-community-avatars');
+drop policy if exists yori_avatar_no_update on storage.objects;
+create policy yori_avatar_no_update on storage.objects as restrictive for update to anon,authenticated using(bucket_id<>'yorivue-community-avatars') with check(bucket_id<>'yorivue-community-avatars');
+drop policy if exists yori_avatar_no_delete on storage.objects;
+create policy yori_avatar_no_delete on storage.objects as restrictive for delete to anon,authenticated using(bucket_id<>'yorivue-community-avatars');
+commit;

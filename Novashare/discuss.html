@@ -33,10 +33,10 @@
 <button class="discuss-action discuss-retry" id="retry" type="button" hidden>重新加载</button>
 <button class="discuss-action discuss-more" id="more" type="button" hidden>查看更多</button>
 </section>
-</main>
+<p style="text-align:center"><a href="manage-community.html">管理我的社区 / 网站管理员入口 →</a></p></main>
 <footer class="site-footer"><span>© 2026 YORIVUE</span><span>第三方作品版权归相应权利人所有</span><nav aria-label="网站政策" class="legal-links"><a href="about.html">关于我们</a><a href="terms.html">使用条款</a><a href="privacy.html">隐私政策</a><a href="copyright.html">版权与投诉</a><a href="guidelines.html">社区规范</a><a href="contact.html">联系开发者</a></nav><span id="year" hidden></span></footer>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/database.js"></script>
+<script src="js/database.js"></script><script src="js/community-manage.js?v=2"></script>
 <script src="js/content.js"></script>
 <script src="js/core.js?v=messages-20261226"></script>
 <script>
@@ -69,7 +69,7 @@ function render(){
  const cards=el('communities');cards.replaceChildren();
  for(const c of visible){
   const b=node('button','community-card');b.type='button';b.setAttribute('aria-pressed',String(c.id===selected));
-  const i=node('span','community-icon');const icon=ICONS[c.icon]||ICONS.coffee;i.style.setProperty('--icon-color',icon[0]);i.style.setProperty('--icon-bg',icon[1]);i.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icon[2]+'</svg>';
+  const i=node('span','community-icon');const icon=ICONS[c.icon]||ICONS.coffee;i.style.setProperty('--icon-color',icon[0]);i.style.setProperty('--icon-bg',icon[1]);i.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icon[2]+'</svg>';YoriManage.avatar(i,c.avatar_url);
   const arrow=node('span','community-arrow','→');arrow.setAttribute('aria-hidden','true');
   b.append(i,arrow,node('strong','',c.name),node('small','',c.description||''));
   b.addEventListener('click',()=>{location.href='community.html?slug='+encodeURIComponent(c.slug);});cards.append(b);
@@ -96,7 +96,7 @@ function render(){
 async function load(){
  ready=false;el('communities').replaceChildren();el('posts').replaceChildren();el('communityCount').textContent='';el('postCount').textContent='';el('communityStatus').hidden=false;el('communityStatus').textContent='正在读取社区…';el('postStatus').hidden=false;el('postStatus').textContent='正在读取讨论…';el('retry').hidden=true;el('more').hidden=true;
  try{
-  const all=[];for(let start=0;;start+=200){const {data,error}=await db.from('communities').select('id,slug,name,description,icon,is_official').order('id').range(start,start+199);if(error)throw error;all.push(...(data||[]));if(!data||data.length<200)break;}
+  const all=[];for(let start=0;;start+=200){const {data,error}=await db.from('communities').select('id,slug,name,description,icon,avatar_url,is_official').order('id').range(start,start+199);if(error)throw error;all.push(...(data||[]));if(!data||data.length<200)break;}
   communities=all.sort((a,b)=>{const rank=s=>ORDER.includes(s)?ORDER.indexOf(s):ORDER.length;return rank(a.slug)-rank(b.slug)||a.name.localeCompare(b.name,'zh-CN');});
   const rows=[];const size=200;
   for(let start=0;;start+=size){const {data,error}=await db.from('threads').select('id,community_id,title,body,type,created_at').order('created_at',{ascending:false}).order('id',{ascending:false}).range(start,start+size-1);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<size)break;}
