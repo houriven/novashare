@@ -1,0 +1,5 @@
+(()=>{'use strict';
+const names=new Map();
+async function load(ids){const unique=[...new Set(ids)].filter(id=>id&&!names.has(id));for(let i=0;i<unique.length;i+=100){try{const r=await db.from('profiles').select('id,nickname').in('id',unique.slice(i,i+100));if(!r.error)for(const p of r.data||[])names.set(p.id,p.nickname);}catch{}}}
+function author(id){const name=names.get(id)||'成员';const a=document.createElement('a');a.className='discussion-author';a.href='profile.html?id='+encodeURIComponent(id||'');a.addEventListener('click',e=>e.stopPropagation());const av=document.createElement('span');av.className='discussion-avatar social-avatar';av.textContent=Array.from(name)[0]||'人';const n=document.createElement('span');n.textContent=name;a.append(av,n);if(id&&window.NovaSocial)void NovaSocial.avatar(av,id,name);return a;}
+window.YoriAuthors={load,author};})();
