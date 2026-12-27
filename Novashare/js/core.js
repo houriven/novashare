@@ -303,7 +303,7 @@
 
     host.innerHTML = `
       <div class="head-inner">
-        <a class="brand" href="index.html" aria-label="NOVASHARE 首页">
+        <a class="brand" href="index.html" aria-label="YORIVUE 首页">
           <span class="brand-mark">
             <svg viewBox="0 0 32 32" aria-hidden="true">
               <rect x="2" y="7" width="20" height="18" rx="3" fill="currentColor" opacity=".9"/>
@@ -312,7 +312,7 @@
               <circle cx="7" cy="9" r="1.3" fill="#fff" opacity=".6"/>
             </svg>
           </span>
-          <span class="brand-text">NOVASHARE</span>
+          <span class="brand-text">YORIVUE</span>
         </a>
 
         <nav class="site-nav" aria-label="主导航">${links}</nav>
