@@ -1,0 +1,3 @@
+Extract into repository root (the folder containing Novashare). Open PowerShell there and run:
+ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-favicon.ps1
+Review changes in GitHub Desktop, commit and push. No database changes.
