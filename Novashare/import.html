@@ -70,14 +70,10 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 
 <a href="index.html">← 返回首页</a>
 
-<h1>NOVASHARE Studio · 导入视频</h1>
+<h1>分享视频链接</h1>
 <section id="authPanel">
-<h2>管理员登录</h2>
-<form id="loginForm">
-<input id="email" type="email" placeholder="管理员邮箱" autocomplete="username" required>
-<input id="password" type="password" placeholder="密码" autocomplete="current-password" required>
-<button id="loginButton" type="submit">登录</button>
-</form>
+<h2>账号登录</h2>
+<div id="loginForm"><a href="account.html">登录或注册后分享视频 →</a></div>
 <p id="authStatus" role="status" aria-live="polite">正在检查登录状态…</p>
 <button id="logoutButton" type="button" hidden>退出登录</button>
 </section>
@@ -150,12 +146,16 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 FL.mountNav("");
 const el = id => document.getElementById(id);
 let session = null;
+let isAdmin = false;
 function showSession(value) {
+    value = value?.user?.is_anonymous ? null : value;
     session = value;
+    isAdmin=false; el("repairButton").hidden=true;
+    if(value) setTimeout(async()=>{const r=await db.rpc("novashare_is_admin");if(session?.user.id===value.user.id){isAdmin=r.data===true;el("repairButton").hidden=!isAdmin;}},0);
     el("loginForm").hidden = !!value;
     el("logoutButton").hidden = !value;
     el("importPanel").hidden = !value;
-    el("authStatus").textContent = value ? "已登录：" + value.user.email + "（写入权限由数据库验证）" : "请使用管理员账号登录。";
+    el("authStatus").textContent = value ? "已登录：" + value.user.email + "（写入权限由数据库验证）" : "请先登录已验证的账号。";
     if (!value) {
         requestVersion++;
         videoData = null;
@@ -163,20 +163,7 @@ function showSession(value) {
         el("status").textContent = "";
     }
 }
-el("loginForm").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    el("loginButton").disabled = true;
-    try {
-        const {data, error} = await db.auth.signInWithPassword({email: el("email").value.trim(), password: el("password").value});
-        if (error) throw error;
-        showSession(data.session);
-    } catch (error) {
-        el("authStatus").textContent = "登录失败：" + error.message;
-    } finally {
-        el("password").value = "";
-        el("loginButton").disabled = false;
-    }
-});
+
 el("logoutButton").addEventListener("click", async () => {
     try {
         const {error} = await db.auth.signOut();
@@ -189,7 +176,7 @@ let videoData = null;
 let saving = false;
 let localBlob=null,localUrl=null,localSeq=0,localBusy=false;
 function clearLocalCover(){++localSeq;localBusy=false;localBlob=null;if(localUrl)URL.revokeObjectURL(localUrl);localUrl=null;el('localCover').value='';el('localCoverStatus').textContent='';}
-el('cover').addEventListener('error',()=>{if(videoData&&!localBlob&&!el('preview').hidden)el('localCoverPanel').hidden=false;});
+el('cover').addEventListener('error',()=>{if(isAdmin&&videoData&&!localBlob&&!el('preview').hidden)el('localCoverPanel').hidden=false;});
 el('localCover').onchange=async()=>{const f=el('localCover').files[0],n=++localSeq;localBlob=null;localBusy=!!f;if(localUrl)URL.revokeObjectURL(localUrl);localUrl=null;el('cover').hidden=true;try{if(f){const b=await NovaVideoCover.prepare(f);if(n!==localSeq)return;localBlob=b;localUrl=URL.createObjectURL(b);el('cover').src=localUrl;el('cover').hidden=false;el('localCoverStatus').textContent='封面已就绪。';}else el('localCoverStatus').textContent='';}catch(err){if(n===localSeq){el('localCover').value='';el('localCoverStatus').textContent=err.message;}}finally{if(n===localSeq)localBusy=false;}};
 async function storeLocalCover(){if(!localBlob)return null;const path=crypto.randomUUID()+'.jpg';const bucket=db.storage.from('novashare-external-covers');const {error}=await bucket.upload(path,localBlob,{contentType:'image/jpeg',upsert:false});if(error)throw error;return {path,url:bucket.getPublicUrl(path).data.publicUrl};}
 async function discardLocalCover(uploaded){if(uploaded){const {error}=await db.storage.from('novashare-external-covers').remove([uploaded.path]);if(error)console.warn('封面清理失败',error.message);}}
@@ -466,7 +453,7 @@ el("extraPreview").addEventListener("click",()=>{
 for(const id of ["extraTitle","extraAuthor","extraCover","extraDuration","extraViews","extraYear","extraJson"])el(id).addEventListener("input",()=>{videoData=null;el("preview").hidden=true;});
 
 function renderPreview() {
-    clearLocalCover();el("localCoverPanel").hidden=!!videoData.thumb;
+    clearLocalCover();el("localCoverPanel").hidden=!isAdmin||!!videoData.thumb;
     el("cover").hidden = !videoData.thumb;
     if(videoData.thumb) el("cover").src = videoData.thumb; else el("cover").removeAttribute("src");
     el("title").textContent = videoData.title;
@@ -496,7 +483,7 @@ el("url").addEventListener("input", () => {
 });
 for (const id of ["manualTitle","manualAuthor","manualCover","manualViews","manualYear","manualDuration"]) el(id).addEventListener("input", () => { videoData=null; el("preview").hidden=true; });
 async function repairMetadata() {
-    if (!videoData || !session || saving || localBusy || !el("rightsConfirmed").checked) { el("status").textContent="请先解析资料并确认分享权限。"; return; }
+    if (!isAdmin || !videoData || !session || saving || localBusy || !el("rightsConfirmed").checked) { el("status").textContent="请先解析资料并确认分享权限。"; return; }
     if (!confirm("更新已有视频的封面、播放量、时长和年份？保留原有简介、分类、标签和下架状态。")) return;
     saving=true; el("repairButton").disabled=true; el("saveButton").disabled=true;
     let uploaded=null;
@@ -525,8 +512,9 @@ async function saveVideo() {
     };
     let uploaded=null;
     try {
-        uploaded=await storeLocalCover();if(uploaded)row.thumb=uploaded.url;
-        const {data, error} = await db.from("videos").insert(row).select("id").single();
+        if(isAdmin){uploaded=await storeLocalCover();if(uploaded)row.thumb=uploaded.url;}
+        const result = isAdmin ? await db.from("videos").insert({...row,shared_by:session.user.id}).select("id").single() : await db.rpc("ns_share_external_video",{p_data:row});
+        const error=result.error, data=isAdmin?result.data:{id:result.data};
         if (error) throw error;
         status.textContent = "已保存到公共视频库！";
         videoData = null;
@@ -537,7 +525,7 @@ async function saveVideo() {
         status.appendChild(link);
     } catch (error) {
         await discardLocalCover(uploaded);
-        status.textContent = error.code === "23505" ? "这个视频已经在公共视频库中。" : error.code === "42501" ? "没有写入权限，请确认管理员 UID 和 RLS 策略。" : "保存失败：" + error.message;
+        status.textContent = error.code === "23505" ? "这个视频已经在公共视频库中。" : error.code === "42501" ? "没有发布权限，请确认邮箱已验证及数据库迁移已运行。" : "保存失败：" + error.message;
     } finally {
         saving = false;
         el("saveButton").disabled = false;
